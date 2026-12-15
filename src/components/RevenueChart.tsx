@@ -5,7 +5,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -38,28 +37,30 @@ function RevenueTooltip({ active, payload, label }: CustomTooltipProps) {
   const total = payload.reduce((acc, item) => acc + (item.value ?? 0), 0);
 
   return (
-    <div className="rounded-xl border border-[#e7e0d6] bg-white px-3.5 py-2.5 text-xs shadow-md">
-      <p className="font-bold text-[#1c1917]">{String(label ?? '')}</p>
-      <div className="mt-1.5 space-y-1 tabular-nums">
+    <div className="rounded-[10px] border border-[#1f1b16]/12 bg-[#fdfbf7] px-3.5 py-2.5 text-xs shadow-sm">
+      <p className="font-mono font-medium text-[#1f1b16]">
+        {String(label ?? '')}
+      </p>
+      <div className="mt-1.5 space-y-1 font-mono text-[11px] tabular-nums">
         {payload.map((entry, index) => (
           <div
             key={`${entry.name ?? 'series'}-${index}`}
             className="flex items-center justify-between gap-4"
           >
-            <span className="flex items-center gap-1.5 text-[#57534e]">
+            <span className="flex items-center gap-1.5 text-[#5e554a]">
               <span
-                className="inline-block h-2 w-2 rounded-full"
+                className="inline-block h-2 w-2 rounded-sm"
                 style={{ backgroundColor: entry.color }}
               />
               {entry.name}
             </span>
-            <span className="font-semibold text-[#1c1917]">
+            <span className="font-medium text-[#1f1b16]">
               AED {(entry.value ?? 0).toLocaleString('en-US')}
             </span>
           </div>
         ))}
-        <div className="border-t border-[#f1ebe2] pt-1 font-bold text-[#7c2d12] flex justify-between gap-4">
-          <span>Week Total</span>
+        <div className="flex justify-between gap-4 border-t border-[#1f1b16]/10 pt-1 font-medium text-[#7c2d12]">
+          <span>Week total</span>
           <span>AED {total.toLocaleString('en-US')}</span>
         </div>
       </div>
@@ -74,47 +75,74 @@ export function RevenueChart({ data, vendorName }: RevenueChartProps) {
     setMounted(true);
   }, []);
 
+  const settledTotal = data.reduce(
+    (sum, pt) => sum + pt.familyAed + pt.runnerAed + pt.platformAed,
+    0
+  );
+  const settledFamily = data.reduce((sum, pt) => sum + pt.familyAed, 0);
+
   return (
-    <section className="rounded-2xl border border-[#e7e0d6] bg-white p-5 shadow-sm">
-      <div className="flex flex-col gap-1 border-b border-[#f1ebe2] pb-3 sm:flex-row sm:items-center sm:justify-between">
+    <section className="overflow-hidden rounded-2xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5 sm:p-6">
+      <div className="flex flex-col gap-3 border-b border-[#1f1b16]/10 pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-base font-bold text-[#1c1917]">
-            Post-Festival 80 / 10 / 10 Payout Breakdown
+          <h2 className="text-sm font-medium text-[#1f1b16] sm:text-base">
+            AED {settledTotal.toLocaleString('en-US')} settled across 4
+            post-festival weeks, with AED{' '}
+            {settledFamily.toLocaleString('en-US')} paid to {vendorName}
           </h2>
-          <p className="text-xs text-[#57534e]">
-            Weekly settled revenue for {vendorName} (updates live on runner
-            dispatch)
+          <p className="mt-0.5 text-xs text-[#5e554a]">
+            Updates automatically as youth runners complete courier-hub drop-offs
           </p>
         </div>
-        <span className="text-xs font-semibold text-[#7c2d12]">
-          Currency: AED
-        </span>
+
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-[#5e554a]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#7c2d12]" />
+            80% Family
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#9c8f80]" />
+            10% Runner
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#d6cfc4]" />
+            10% Ops
+          </span>
+        </div>
       </div>
 
-      <div className="mt-4 h-[240px] w-full min-w-0">
+      <div className="mt-4 h-[256px] w-full min-w-0">
         {mounted ? (
-          <ResponsiveContainer width="100%" height={240}>
+          <ResponsiveContainer width="100%" height={256}>
             <BarChart
               data={data}
               margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
             >
               <CartesianGrid
-                strokeDasharray="3 3"
                 vertical={false}
-                stroke="#ede6dc"
+                stroke="rgba(31, 27, 22, 0.08)"
               />
               <XAxis
                 dataKey="week"
-                tick={{ fontSize: 12, fill: '#57534e' }}
-                axisLine={{ stroke: '#e7e0d6' }}
+                tick={{
+                  fontSize: 11,
+                  fill: '#7b7266',
+                  fontFamily: 'var(--font-plex-mono)',
+                }}
+                axisLine={{ stroke: 'rgba(31, 27, 22, 0.12)' }}
                 tickLine={false}
               />
               <YAxis
-                tick={{ fontSize: 12, fill: '#57534e' }}
+                tick={{
+                  fontSize: 11,
+                  fill: '#7b7266',
+                  fontFamily: 'var(--font-plex-mono)',
+                }}
                 axisLine={false}
                 tickLine={false}
               />
               <Tooltip
+                cursor={{ fill: 'rgba(31, 27, 22, 0.04)' }}
                 content={(props) => (
                   <RevenueTooltip
                     active={props.active}
@@ -127,35 +155,32 @@ export function RevenueChart({ data, vendorName }: RevenueChartProps) {
                   />
                 )}
               />
-              <Legend
-                wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
-              />
               <Bar
                 dataKey="familyAed"
-                name="80% Family Payout"
+                name="80% Family payout"
                 stackId="split"
                 fill="#7c2d12"
                 radius={[0, 0, 0, 0]}
               />
               <Bar
                 dataKey="runnerAed"
-                name="10% Youth Runner"
+                name="10% Youth runner"
                 stackId="split"
-                fill="#d97706"
+                fill="#9c8f80"
                 radius={[0, 0, 0, 0]}
               />
               <Bar
                 dataKey="platformAed"
-                name="10% Platform"
+                name="10% Platform ops"
                 stackId="split"
-                fill="#a8a29e"
-                radius={[6, 6, 0, 0]}
+                fill="#d6cfc4"
+                radius={[4, 4, 0, 0]}
               />
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex h-full items-center justify-center rounded-xl bg-[#faf6f1] text-xs text-[#57534e]">
-            Loading payout breakdown chart...
+          <div className="flex h-full items-center justify-center rounded-xl bg-[#f7f4ee] font-mono text-xs text-[#7b7266]">
+            Loading ledger chart...
           </div>
         )}
       </div>

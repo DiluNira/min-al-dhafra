@@ -1,83 +1,70 @@
 'use client';
 
-import { RotateCcw, Store } from 'lucide-react';
+import { Keyboard, Play, RotateCcw, Store } from 'lucide-react';
 import { VendorProfile } from '@/lib/types';
+import { BrandLogo } from './BrandLogo';
 
 interface DashboardHeaderProps {
   vendors: VendorProfile[];
   selectedVendorId: string;
+  isSending: boolean;
   onSelectVendor: (vendorId: string) => void;
   onResetDemo: () => void;
+  onReplayIntro: () => void;
+  onToggleShortcuts: () => void;
 }
 
 export function DashboardHeader({
   vendors,
   selectedVendorId,
+  isSending,
   onSelectVendor,
   onResetDemo,
+  onReplayIntro,
+  onToggleShortcuts,
 }: DashboardHeaderProps) {
   const activeVendor =
     vendors.find((v) => v.id === selectedVendorId) ?? vendors[0];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--border-warm)] bg-[var(--surface-white)]/95 backdrop-blur">
-      <div className="h-1 w-full bg-gradient-to-r from-[#7c2d12] via-[#b45309] to-[#d97706]" />
-      <div className="mx-auto max-w-7xl px-4 py-3.5 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-[#1f1b16]/10 bg-[#fdfbf7]/95 backdrop-blur-sm">
+      <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3 sm:items-center">
-            <div
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#7c2d12] text-white shadow-sm"
-              aria-hidden="true"
-            >
-              <svg
-                viewBox="0 0 32 32"
-                className="h-6 w-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="4" y="4" width="9" height="9" rx="1.5" />
-                <rect x="19" y="4" width="9" height="9" rx="1.5" />
-                <rect x="4" y="19" width="9" height="9" rx="1.5" />
-                <path d="M20 20h3v3h-3z" fill="#d97706" stroke="#d97706" />
-                <path d="M25 25h3v3h-3z" fill="#d97706" stroke="#d97706" />
-                <path d="M19 27h3M26 19v3" stroke="#fde68a" />
-              </svg>
-            </div>
+          <div className="flex items-center gap-3">
+            <BrandLogo tone="dark" size="md" />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-[#1c1917] sm:text-xl">
-                  Min Al Dhafra{' '}
-                  <span
-                    lang="ar"
-                    dir="rtl"
-                    className="font-arabic text-[#7c2d12]"
-                  >
-                    (من الظفرة)
-                  </span>{' '}
-                  — Vendor &amp; Youth Ops Dashboard
-                </h1>
-              </div>
-              <p className="mt-0.5 text-xs text-[#57534e]">
-                Team 404: Footprint Not Found · Tatweer Hackathon Edition 2 ·
-                Liwa International Festival ({activeVendor.boothCode})
+              <h1 className="text-[15px] font-medium tracking-[-0.01em] text-[#1f1b16] sm:text-base">
+                Min Al Dhafra{' '}
+                <span
+                  lang="ar"
+                  dir="rtl"
+                  className="font-arabic font-medium text-[#7c2d12]"
+                >
+                  (من الظفرة)
+                </span>{' '}
+                — Vendor &amp; Youth Ops Dashboard
+              </h1>
+              <p className="mt-0.5 font-mono text-[11px] text-[#7b7266]">
+                Team 404: Footprint Not Found · Booth {activeVendor.boothCode} ·{' '}
+                {activeVendor.location}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex min-w-[260px] flex-1 items-center sm:flex-initial">
-              <Store className="pointer-events-none absolute left-3 h-4 w-4 text-[#7c2d12]" />
+              <Store
+                className="pointer-events-none absolute left-3 h-4 w-4 text-[#5e554a]"
+                strokeWidth={1.5}
+              />
               <label htmlFor="vendor-selector" className="sr-only">
-                Select Al Dhafra Vendor
+                Select Al Dhafra vendor
               </label>
               <select
                 id="vendor-selector"
                 value={selectedVendorId}
                 onChange={(e) => onSelectVendor(e.target.value)}
-                className="w-full rounded-lg border border-[#e7e0d6] bg-[#faf6f1] py-2 pl-9 pr-8 text-xs font-semibold text-[#1c1917] shadow-sm transition-colors hover:border-[#d97706] sm:text-sm"
+                className="h-9 w-full rounded-[10px] border border-[#1f1b16]/10 bg-[#efe9df] pl-9 pr-8 text-xs font-medium text-[#1f1b16] transition-colors duration-150 hover:border-[#1f1b16]/25 sm:text-[13px]"
               >
                 {vendors.map((vendor) => (
                   <option key={vendor.id} value={vendor.id}>
@@ -87,22 +74,44 @@ export function DashboardHeader({
               </select>
             </div>
 
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
-              </span>
-              WhatsApp Business API: Connected
+            <div className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#15803d]/20 bg-[#f0fdf4] px-3 text-xs font-medium text-[#166534]">
+              <span
+                className={`h-2 w-2 rounded-full bg-[#15803d] transition-transform duration-150 ${
+                  isSending ? 'scale-125' : 'scale-100'
+                }`}
+              />
+              <span>WhatsApp Business API: Connected</span>
             </div>
 
             <button
               type="button"
-              onClick={onResetDemo}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e7e0d6] bg-white px-3 py-1.5 text-xs font-medium text-[#57534e] transition-colors hover:border-[#7c2d12] hover:text-[#7c2d12]"
-              title="Reset dashboard state to initial Liwa Festival numbers"
+              onClick={onReplayIntro}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-2.5 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:bg-[#efe9df] hover:text-[#1f1b16]"
+              title="Replay opening calibration sequence"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset Demo
+              <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Intro</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleShortcuts}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-2.5 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:bg-[#efe9df] hover:text-[#1f1b16]"
+              title="Keyboard shortcuts (?)"
+              aria-label="Show keyboard shortcuts"
+            >
+              <Keyboard className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <kbd className="font-mono text-[10px] text-[#7b7266]">?</kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={onResetDemo}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-3 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:border-[#7c2d12]/40 hover:text-[#7c2d12]"
+              title="Reset dashboard state to initial Liwa Festival numbers (R)"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Reset demo</span>
             </button>
           </div>
         </div>
