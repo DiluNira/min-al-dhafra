@@ -40,3 +40,9 @@ node_modules/
 out/
 .wrangler/
 *.zip
+
+node_modules/
+.next/
+out/
+.wrangler/
+*.zip
