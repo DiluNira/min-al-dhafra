@@ -1,21 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
 import {
   INITIAL_MESSAGES,
   INITIAL_ORDERS,
   VENDORS,
   calculateSplit,
 } from '@/lib/mock-data';
-import { Order, WhatsAppMessage } from '@/lib/types';
+import { Order, OrderStage, WhatsAppMessage } from '@/lib/types';
+import { CinematicLoader } from './CinematicLoader';
 import { DashboardHeader } from './DashboardHeader';
 import { KpiCards } from './KpiCards';
-import { OrderPipelineTable } from './OrderPipelineTable';
+import { OrderInspectorDrawer } from './OrderInspectorDrawer';
+import { OrderPipelineTable, PipelineFilter } from './OrderPipelineTable';
 import { QrWalletPreview } from './QrWalletPreview';
 import { RevenueChart } from './RevenueChart';
 import { DemoStep, WhatsAppSimulator } from './WhatsAppSimulator';
 
-const STORAGE_KEY = 'min-al-dhafra-ops-v1';
+const STORAGE_KEY = 'min-al-dhafra-ops-v2';
 
 const INITIAL_DISPATCHED_IDS = new Set(
   INITIAL_ORDERS.filter((o) => o.stage === 'DISPATCHED').map((o) => o.id)
@@ -65,6 +68,11 @@ export function OpsDashboard() {
   const [demoStep, setDemoStep] = useState<DemoStep>(0);
   const [nextOrderCounter, setNextOrderCounter] = useState<number>(8850);
   const [isSending, setIsSending] = useState<boolean>(false);
+  const [pipelineFilter, setPipelineFilter] = useState<PipelineFilter>('ALL');
+  const [inspectedOrderId, setInspectedOrderId] = useState<string | null>(null);
+  const [replayToken, setReplayToken] = useState<number>(0);
+  const [showShortcuts, setShowShortcuts] = useState<boolean>(false);
+  const [isSwitchingVendor, setIsSwitchingVendor] = useState<boolean>(false);
 
   const hydratedRef = useRef<boolean>(false);
 
@@ -139,6 +147,8 @@ export function OpsDashboard() {
 
   const vendorOrders = orders.filter((o) => o.vendorId === activeVendor.id);
   const vendorMessages = messages.filter((m) => m.vendorId === activeVendor.id);
+  const inspectedOrder =
+    vendorOrders.find((o) => o.id === inspectedOrderId) ?? null;
 
   const dispatchedVendorOrders = vendorOrders.filter(
     (o) => o.stage === 'DISPATCHED'
@@ -189,23 +199,32 @@ export function OpsDashboard() {
   });
 
   const handleSelectVendor = (vendorId: string) => {
-    setSelectedVendorId(vendorId);
-    const vendorActiveDemo = orders.find(
-      (o) => o.vendorId === vendorId && o.isDemoOrder && o.stage !== 'DISPATCHED'
-    );
-    if (vendorActiveDemo) {
-      setActiveDemoOrderId(vendorActiveDemo.id);
-      setDemoStep(vendorActiveDemo.stage === 'VENDOR_READY' ? 2 : 1);
-    } else {
-      setActiveDemoOrderId(null);
-      setDemoStep(0);
-    }
+    setIsSwitchingVendor(true);
+    setInspectedOrderId(null);
+    setPipelineFilter('ALL');
+    window.setTimeout(() => {
+      setSelectedVendorId(vendorId);
+      const vendorActiveDemo = orders.find(
+        (o) =>
+          o.vendorId === vendorId && o.isDemoOrder && o.stage !== 'DISPATCHED'
+      );
+      if (vendorActiveDemo) {
+        setActiveDemoOrderId(vendorActiveDemo.id);
+        setDemoStep(vendorActiveDemo.stage === 'VENDOR_READY' ? 2 : 1);
+      } else {
+        setActiveDemoOrderId(null);
+        setDemoStep(0);
+      }
+      setIsSwitchingVendor(false);
+    }, 110);
   };
 
-  const handleResetDemo = () => {
+  const handleResetDemo = useCallback(() => {
     setOrders(INITIAL_ORDERS);
     setMessages(INITIAL_MESSAGES);
     setActiveDemoOrderId(null);
+    setInspectedOrderId(null);
+    setPipelineFilter('ALL');
     setDemoStep(0);
     setNextOrderCounter(8850);
     try {
@@ -213,9 +232,9 @@ export function OpsDashboard() {
     } catch {
       // Ignore
     }
-  };
+  }, []);
 
-  const handleSimulateReorder = async () => {
+  const handleSimulateReorder = useCallback(async () => {
     if (isSending) return;
     setIsSending(true);
 
@@ -303,9 +322,9 @@ export function OpsDashboard() {
     setDemoStep(1);
     setNextOrderCounter((prev) => prev + 1);
     setIsSending(false);
-  };
+  }, [activeVendor, isSending, nextOrderCounter]);
 
-  const handleSimulateVendorReady = async () => {
+  const handleSimulateVendorReady = useCallback(async () => {
     if (!activeDemoOrderId || demoStep !== 1 || isSending) return;
     setIsSending(true);
 
@@ -352,7 +371,7 @@ export function OpsDashboard() {
       senderName: `${activeVendor.name} (${activeVendor.location})`,
       senderRole: 'Artisan',
       bodyEn: `Artisan tapped [جاهز / Ready] on WhatsApp for ${activeDemoOrderId}.`,
-      bodyAr: `جاهز ✅ الطلب ${activeDemoOrderId} مغلف وجاهز للاستلام`,
+      bodyAr: `جاهز — الطلب ${activeDemoOrderId} مغلف وجاهز للاستلام`,
       timestamp: nowTime,
       orderId: activeDemoOrderId,
       webhookStatus: webhookOk ? '200 OK' : 'SIMULATED',
@@ -381,9 +400,9 @@ export function OpsDashboard() {
     setMessages((prev) => [runnerDispatchMsg, artisanMsg, ...prev]);
     setDemoStep(2);
     setIsSending(false);
-  };
+  }, [activeDemoOrderId, activeVendor, demoStep, isSending, orders]);
 
-  const handleSimulateRunnerPickup = async () => {
+  const handleSimulateRunnerPickup = useCallback(async () => {
     if (!activeDemoOrderId || demoStep !== 2 || isSending) return;
     setIsSending(true);
 
@@ -464,32 +483,167 @@ export function OpsDashboard() {
     setMessages((prev) => [settlementMsg, runnerQcMsg, ...prev]);
     setDemoStep(3);
     setIsSending(false);
-  };
+  }, [activeDemoOrderId, activeVendor, demoStep, isSending, orders]);
+
+  const handleAdvanceOrder = useCallback(
+    (orderId: string, nextStage: OrderStage) => {
+      const nowTime = getCurrentGstTime();
+      const targetOrder = orders.find((o) => o.id === orderId);
+      if (!targetOrder) return;
+
+      const qcPhotoLabel =
+        nextStage === 'DISPATCHED'
+          ? targetOrder.qcPhotoLabel ?? `QC_${orderId}_liwa_hub.jpg`
+          : targetOrder.qcPhotoLabel;
+
+      setOrders((prev) =>
+        prev.map((order) =>
+          order.id === orderId
+            ? {
+                ...order,
+                stage: nextStage,
+                updatedAt: nowTime,
+                qcPhotoLabel,
+              }
+            : order
+        )
+      );
+
+      if (orderId === activeDemoOrderId) {
+        if (nextStage === 'VENDOR_READY') setDemoStep(2);
+        if (nextStage === 'DISPATCHED') setDemoStep(3);
+      }
+
+      const logMsg: WhatsAppMessage = {
+        id: `MSG-OP-${Date.now()}`,
+        vendorId: activeVendor.id,
+        direction: nextStage === 'WHATSAPP_SENT' ? 'outbound' : 'inbound',
+        senderName:
+          nextStage === 'DISPATCHED'
+            ? targetOrder.runnerName
+            : nextStage === 'VENDOR_READY'
+            ? activeVendor.name
+            : 'Min Al Dhafra Bot',
+        senderRole:
+          nextStage === 'DISPATCHED'
+            ? 'Youth Runner'
+            : nextStage === 'VENDOR_READY'
+            ? 'Artisan'
+            : 'System',
+        bodyEn:
+          nextStage === 'WHATSAPP_SENT'
+            ? `Dispatched Arabic WhatsApp ping for ${orderId}.`
+            : nextStage === 'VENDOR_READY'
+            ? `Artisan marked ${orderId} [جاهز / Ready] from inspector.`
+            : `Verified pickup & courier-hub QC for ${orderId}. Settled AED ${targetOrder.familyShareAed} to family and AED ${targetOrder.runnerShareAed} to runner.`,
+        timestamp: nowTime,
+        orderId,
+        webhookStatus: '200 OK',
+        attachmentLabel: nextStage === 'DISPATCHED' ? qcPhotoLabel : undefined,
+      };
+      setMessages((prev) => [logMsg, ...prev]);
+    },
+    [activeDemoOrderId, activeVendor.id, activeVendor.name, orders]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.key === '1') {
+        void handleSimulateReorder();
+      } else if (event.key === '2') {
+        void handleSimulateVendorReady();
+      } else if (event.key === '3') {
+        void handleSimulateRunnerPickup();
+      } else if (event.key === '?') {
+        event.preventDefault();
+        setShowShortcuts((prev) => !prev);
+      } else if (event.key === 'r' || event.key === 'R') {
+        handleResetDemo();
+      } else if (event.key === 'Escape') {
+        setShowShortcuts(false);
+      } else if (event.key === 'j' || event.key === 'k') {
+        const visibleOrders = vendorOrders.filter((o) => {
+          if (pipelineFilter === 'ACTIVE') return o.stage !== 'DISPATCHED';
+          if (pipelineFilter === 'ALL') return true;
+          return o.stage === pipelineFilter;
+        });
+        if (visibleOrders.length === 0) return;
+        const idx = visibleOrders.findIndex((o) => o.id === inspectedOrderId);
+        const nextIdx =
+          event.key === 'j'
+            ? idx < visibleOrders.length - 1
+              ? idx + 1
+              : 0
+            : idx > 0
+            ? idx - 1
+            : visibleOrders.length - 1;
+        setInspectedOrderId(visibleOrders[nextIdx].id);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    handleResetDemo,
+    handleSimulateReorder,
+    handleSimulateRunnerPickup,
+    handleSimulateVendorReady,
+    inspectedOrderId,
+    pipelineFilter,
+    vendorOrders,
+  ]);
 
   return (
-    <div className="min-h-screen bg-[#faf6f1] text-[#1c1917]">
+    <div className="min-h-screen bg-[#f7f4ee] text-[#1f1b16]">
+      <CinematicLoader replayToken={replayToken} />
+
       <DashboardHeader
         vendors={VENDORS}
         selectedVendorId={activeVendor.id}
+        isSending={isSending}
         onSelectVendor={handleSelectVendor}
         onResetDemo={handleResetDemo}
+        onReplayIntro={() => setReplayToken((n) => n + 1)}
+        onToggleShortcuts={() => setShowShortcuts((prev) => !prev)}
       />
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <main
+        className={`mx-auto max-w-7xl space-y-6 px-4 py-6 transition-opacity duration-150 sm:px-6 lg:px-8 ${
+          isSwitchingVendor ? 'opacity-50' : 'opacity-100'
+        }`}
+      >
         <KpiCards
           totalRevenueAed={totalRevenueAed}
           familyPayoutAed={familyPayoutAed}
-          walletPassesSaved={activeVendor.walletPassesSaved}
           runnerPayoutsAed={runnerPayoutsAed}
+          walletPassesSaved={activeVendor.walletPassesSaved}
           activeOrdersCount={activeVendorOrders.length}
           readyCount={readyCount}
+          vendorOrders={vendorOrders}
+          selectedStageFilter={pipelineFilter}
+          onSelectStageFilter={setPipelineFilter}
         />
 
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           <div className="space-y-6 xl:col-span-8">
             <OrderPipelineTable
               orders={vendorOrders}
+              filter={pipelineFilter}
+              onChangeFilter={setPipelineFilter}
               activeDemoOrderId={activeDemoOrderId}
+              selectedOrderId={inspectedOrderId}
+              onSelectOrder={setInspectedOrderId}
             />
             <QrWalletPreview vendor={activeVendor} />
             <RevenueChart data={chartData} vendorName={activeVendor.name} />
@@ -508,6 +662,85 @@ export function OpsDashboard() {
           </div>
         </div>
       </main>
+
+      <OrderInspectorDrawer
+        order={inspectedOrder}
+        vendor={activeVendor}
+        onClose={() => setInspectedOrderId(null)}
+        onAdvanceOrder={handleAdvanceOrder}
+      />
+
+      {showShortcuts && (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="shortcuts-title"
+        >
+          <button
+            type="button"
+            aria-label="Close shortcuts dialog"
+            onClick={() => setShowShortcuts(false)}
+            className="fixed inset-0 bg-[#1f1b16]/35"
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-[#1f1b16]/10 bg-[#fdfbf7] p-5 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#1f1b16]/10 pb-3">
+              <h2
+                id="shortcuts-title"
+                className="text-sm font-medium text-[#1f1b16]"
+              >
+                Keyboard shortcuts
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowShortcuts(false)}
+                aria-label="Close"
+                className="rounded-md p-1 text-[#5e554a] hover:bg-[#efe9df]"
+              >
+                <X className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </div>
+            <dl className="mt-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Simulate Tourist Reorder</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  1
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Simulate Artisan Ready</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  2
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Simulate Runner Pickup QC</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  3
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Inspect next / previous order</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  j / k
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Reset demo data</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  r
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[#5e554a]">Close inspector / dialog</dt>
+                <dd className="rounded bg-[#efe9df] px-2 py-0.5 font-mono text-[#1f1b16]">
+                  Esc
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

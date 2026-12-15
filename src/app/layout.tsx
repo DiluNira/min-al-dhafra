@@ -1,17 +1,24 @@
 import type { Metadata } from 'next';
-import { Cairo, Plus_Jakarta_Sans } from 'next/font/google';
+import { Cairo, IBM_Plex_Mono, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600'],
   variable: '--font-jakarta',
+  display: 'swap',
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-plex-mono',
   display: 'swap',
 });
 
 const cairo = Cairo({
   subsets: ['arabic', 'latin'],
-  weight: ['500', '600', '700'],
+  weight: ['500', '600'],
   variable: '--font-cairo',
   display: 'swap',
 });
@@ -28,8 +35,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${plusJakarta.variable} ${cairo.variable}`}>
-      <body className="font-sans antialiased bg-[var(--surface-sand)] text-[var(--ink-primary)] min-h-screen">
+    <html
+      lang="en"
+      className={`${plusJakarta.variable} ${ibmPlexMono.variable} ${cairo.variable}`}
+    >
+      <body className="min-h-screen bg-[var(--bg-ground)] font-sans text-[var(--ink-primary)] antialiased">
         {children}
       </body>
     </html>
