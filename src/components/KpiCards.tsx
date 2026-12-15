@@ -1,220 +1,141 @@
 'use client';
 
-import { ORDER_STAGES, Order, OrderStage, STAGE_SHORT_LABELS } from '@/lib/types';
+import { Bike, Coins, PackageCheck, Wallet } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
-import { StatusGlyph } from './StatusGlyph';
 
 interface KpiCardsProps {
   totalRevenueAed: number;
   familyPayoutAed: number;
   runnerPayoutsAed: number;
+  platformPayoutAed: number;
   walletPassesSaved: number;
   activeOrdersCount: number;
   readyCount: number;
-  vendorOrders: Order[];
-  selectedStageFilter: OrderStage | 'ALL' | 'ACTIVE';
-  onSelectStageFilter: (filter: OrderStage | 'ALL' | 'ACTIVE') => void;
 }
 
 export function KpiCards({
   totalRevenueAed,
   familyPayoutAed,
   runnerPayoutsAed,
+  platformPayoutAed,
   walletPassesSaved,
   activeOrdersCount,
   readyCount,
-  vendorOrders,
-  selectedStageFilter,
-  onSelectStageFilter,
 }: KpiCardsProps) {
-  const platformPayoutAed = Math.max(
-    0,
-    totalRevenueAed - familyPayoutAed - runnerPayoutsAed
-  );
-
-  const stageCounts = ORDER_STAGES.reduce<Record<OrderStage, number>>(
-    (acc, stage) => {
-      acc[stage] = vendorOrders.filter((o) => o.stage === stage).length;
-      return acc;
-    },
-    { PAID: 0, WHATSAPP_SENT: 0, VENDOR_READY: 0, DISPATCHED: 0 }
-  );
-
   return (
-    <section
-      aria-label="Settlement ledger and oasis dispatch corridor"
-      className="overflow-hidden rounded-2xl border border-[#1f1b16]/10 bg-[#fdfbf7]"
-    >
-      <div className="grid grid-cols-1 divide-y divide-[#1f1b16]/10 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        {/* Left: Primary Settlement Ledger */}
-        <div className="p-5 sm:p-6 lg:col-span-5">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="text-xs font-medium text-[#5e554a]">
-              Total Post-Festival Repeat Revenue
+    <section aria-label="Heritage vendor KPI overview" className="space-y-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {/* KPI 1: Total Post-Festival Repeat Revenue */}
+        <article className="heritage-card relative overflow-hidden rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+              Post-Festival Revenue
             </p>
-            <span className="font-mono text-[11px] text-[#7b7266]">
-              80 / 10 / 10 split
+            <span className="heritage-pill-badge inline-flex h-8 w-8 items-center justify-center rounded-full">
+              <Coins className="h-4 w-4" strokeWidth={1.75} />
             </span>
           </div>
+          <p className="mt-3 font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-[28px]">
+            <AnimatedNumber value={totalRevenueAed} prefix="AED " />
+          </p>
+          <p className="mt-2 font-mono text-[11px] text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
+            80% Family: <AnimatedNumber value={familyPayoutAed} prefix="AED " />
+          </p>
+        </article>
 
-          <div className="mt-2 flex flex-wrap items-baseline gap-3">
-            <p className="text-[32px] font-medium leading-none tracking-[-0.02em] text-[#1f1b16]">
-              <AnimatedNumber value={totalRevenueAed} prefix="AED " />
+        {/* KPI 2: Productive Family 80% Settlement */}
+        <article className="heritage-card relative overflow-hidden rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+              80% Family Payout
             </p>
-            <span className="rounded-md bg-[#efe9df] px-2 py-0.5 font-mono text-xs font-medium text-[#7c2d12] tabular-nums">
-              80% Family Payout:{' '}
-              <AnimatedNumber value={familyPayoutAed} prefix="AED " />
+            <span className="heritage-pill-badge inline-flex h-8 w-8 items-center justify-center rounded-full font-mono text-[11px] font-semibold">
+              80%
             </span>
           </div>
+          <p className="mt-3 font-serif text-2xl font-semibold tracking-tight text-[#8C2D19] dark:text-[#B8432A] sm:text-[28px]">
+            <AnimatedNumber value={familyPayoutAed} prefix="AED " />
+          </p>
+          <p className="mt-2 font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+            10% Ops: AED {platformPayoutAed.toLocaleString('en-US')}
+          </p>
+        </article>
 
-          <div className="mt-5">
-            <div className="flex h-2 w-full overflow-hidden rounded-full bg-[#efe9df]">
-              <div
-                className="h-full bg-[#7c2d12]"
-                style={{ width: '80%' }}
-                title="80% Productive family payout"
-              />
-              <div
-                className="h-full bg-[#9c8f80]"
-                style={{ width: '10%' }}
-                title="10% Youth runner share"
-              />
-              <div
-                className="h-full bg-[#d6cfc4]"
-                style={{ width: '10%' }}
-                title="10% Platform & payment ops"
-              />
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#5e554a] tabular-nums">
-              <span>
-                <strong className="font-medium text-[#7c2d12]">80%</strong>{' '}
-                Family AED {familyPayoutAed.toLocaleString('en-US')}
-              </span>
-              <span>
-                <strong className="font-medium text-[#1f1b16]">10%</strong>{' '}
-                Runner AED {runnerPayoutsAed.toLocaleString('en-US')}
-              </span>
-              <span>
-                <strong className="font-medium text-[#5e554a]">10%</strong>{' '}
-                Ops AED {platformPayoutAed.toLocaleString('en-US')}
-              </span>
-            </div>
+        {/* KPI 3: Youth Runner Payouts */}
+        <article className="heritage-card relative overflow-hidden rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+              Youth Runner Payouts
+            </p>
+            <span className="heritage-pill-badge inline-flex h-8 w-8 items-center justify-center rounded-full">
+              <Bike className="h-4 w-4" strokeWidth={1.75} />
+            </span>
           </div>
-        </div>
+          <p className="mt-3 font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-[28px]">
+            <AnimatedNumber value={runnerPayoutsAed} prefix="AED " />
+          </p>
+          <p className="mt-2 font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+            10% share · AED 15–25/pickup
+          </p>
+        </article>
 
-        {/* Right: Oasis Dispatch Corridor (Signature Interactive Track) */}
-        <div className="flex flex-col justify-between p-5 sm:p-6 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-[#5e554a]">
-                Oasis dispatch corridor
-              </p>
-              <p className="mt-0.5 text-xs text-[#7b7266]">
-                Select any station to isolate orders in that stage
-              </p>
-            </div>
-            {selectedStageFilter !== 'ALL' && (
-              <button
-                type="button"
-                onClick={() => onSelectStageFilter('ALL')}
-                className="rounded-md bg-[#efe9df] px-2.5 py-1 text-xs font-medium text-[#1f1b16] transition-colors duration-150 hover:bg-[#e5ddd0]"
-              >
-                Show all ({vendorOrders.length})
-              </button>
-            )}
+        {/* KPI 4: Active Wallet Passes & Orders */}
+        <article className="heritage-card relative overflow-hidden rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-medium text-[var(--ink-secondary)]">
+              Saved Wallet Passes
+            </p>
+            <span className="heritage-pill-badge inline-flex h-8 w-8 items-center justify-center rounded-full">
+              <Wallet className="h-4 w-4" strokeWidth={1.75} />
+            </span>
           </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {ORDER_STAGES.map((stage, index) => {
-              const count = stageCounts[stage];
-              const isSelected = selectedStageFilter === stage;
-              const needsHuman = stage === 'VENDOR_READY' && count > 0;
-
-              return (
-                <button
-                  key={stage}
-                  type="button"
-                  onClick={() =>
-                    onSelectStageFilter(isSelected ? 'ALL' : stage)
-                  }
-                  className={`group flex flex-col justify-between rounded-[10px] border p-3 text-left transition-colors duration-150 ${
-                    isSelected
-                      ? 'border-[#7c2d12] bg-[#efe9df]'
-                      : needsHuman
-                      ? 'border-[#7c2d12]/35 bg-[#fdfbf7] hover:bg-[#efe9df]/60'
-                      : 'border-[#1f1b16]/10 bg-[#fdfbf7] hover:bg-[#efe9df]/60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-[#7b7266]">
-                      0{index + 1}
-                    </span>
-                    <StatusGlyph stage={stage} />
-                  </div>
-                  <p className="mt-3 text-xl font-medium text-[#1f1b16] tabular-nums">
-                    {count}
-                  </p>
-                  <p
-                    className={`mt-1 text-xs ${
-                      needsHuman
-                        ? 'font-medium text-[#7c2d12]'
-                        : 'text-[#5e554a]'
-                    }`}
-                  >
-                    {STAGE_SHORT_LABELS[stage]}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          <p className="mt-3 font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-[28px]">
+            {walletPassesSaved.toLocaleString('en-US')}
+          </p>
+          <p className="mt-2 flex items-center gap-1.5 font-mono text-[11px] tabular-nums">
+            <PackageCheck
+              className="h-3.5 w-3.5 text-[#15803D] dark:text-[#22C55E]"
+              strokeWidth={1.75}
+            />
+            <span
+              className={
+                readyCount > 0
+                  ? 'font-medium text-[#8C2D19] dark:text-[#E0A444]'
+                  : 'text-[var(--ink-muted)]'
+              }
+            >
+              {activeOrdersCount} active · {readyCount} ready
+            </span>
+          </p>
+        </article>
       </div>
 
-      {/* Bottom 3-Metric Hairline Strip */}
-      <div className="grid grid-cols-1 divide-y divide-[#1f1b16]/10 border-t border-[#1f1b16]/10 bg-[#fdfbf7] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <div className="px-5 py-4 sm:px-6">
-          <p className="text-xs text-[#5e554a]">
-            Active QR Wallet Passes Saved by Tourists
-          </p>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <p className="text-xl font-medium text-[#1f1b16] tabular-nums">
-              {walletPassesSaved.toLocaleString('en-US')} Passes
-            </p>
-            <span className="font-mono text-[11px] text-[#7b7266]">
-              Apple &amp; Google Wallet
-            </span>
-          </div>
+      {/* 80 / 10 / 10 Transparent Provenance Split Bar */}
+      <div className="heritage-card rounded-2xl px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[var(--ink-secondary)]">
+            Al Dhafra Transparent Provenance Settlement
+          </span>
+          <span className="font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+            80% Family · 10% Youth Runner · 10% Platform Ops
+          </span>
         </div>
-
-        <div className="px-5 py-4 sm:px-6">
-          <p className="text-xs text-[#5e554a]">
-            Local Youth Runner Payouts Earned
-          </p>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <p className="text-xl font-medium text-[#1f1b16] tabular-nums">
-              <AnimatedNumber value={runnerPayoutsAed} prefix="AED " />
-            </p>
-            <span className="font-mono text-[11px] text-[#7b7266]">
-              AED 15–25/order
-            </span>
-          </div>
-        </div>
-
-        <div className="px-5 py-4 sm:px-6">
-          <p className="text-xs text-[#5e554a]">Active Orders In Fulfillment</p>
-          <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <p className="text-xl font-medium text-[#1f1b16] tabular-nums">
-              {activeOrdersCount}
-            </p>
-            <span
-              className={`font-mono text-[11px] tabular-nums ${
-                readyCount > 0 ? 'font-medium text-[#7c2d12]' : 'text-[#7b7266]'
-              }`}
-            >
-              {readyCount} ready for pickup
-            </span>
-          </div>
+        <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-raised)]">
+          <div
+            className="h-full bg-[#8C2D19] dark:bg-[#B8432A]"
+            style={{ width: '80%' }}
+            title="80% Productive family payout"
+          />
+          <div
+            className="h-full bg-[#C88A2E] dark:bg-[#E0A444]"
+            style={{ width: '10%' }}
+            title="10% Youth runner share"
+          />
+          <div
+            className="h-full bg-[#786D62] dark:bg-[#574E46]"
+            style={{ width: '10%' }}
+            title="10% Platform & payment ops"
+          />
         </div>
       </div>
     </section>

@@ -1,117 +1,192 @@
 'use client';
 
-import { Keyboard, Play, RotateCcw, Store } from 'lucide-react';
-import { VendorProfile } from '@/lib/types';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Bike,
+  Home,
+  MessageSquare,
+  Moon,
+  Package,
+  QrCode,
+  Store,
+  Sun,
+  User,
+  Wallet,
+} from 'lucide-react';
+import { useVendorStore } from '@/context/VendorStoreContext';
 import { BrandLogo } from './BrandLogo';
 
-interface DashboardHeaderProps {
-  vendors: VendorProfile[];
-  selectedVendorId: string;
-  isSending: boolean;
-  onSelectVendor: (vendorId: string) => void;
-  onResetDemo: () => void;
-  onReplayIntro: () => void;
-  onToggleShortcuts: () => void;
-}
+const DESKTOP_NAV_ITEMS = [
+  { href: '/', label: 'Home', icon: Home },
+  { href: '/orders', label: 'Orders', icon: Package },
+  { href: '/pass', label: 'QR & Pass', icon: QrCode },
+  { href: '/runners', label: 'Runners', icon: Bike },
+  { href: '/earnings', label: 'Earnings', icon: Wallet },
+  { href: '/whatsapp', label: 'WhatsApp', icon: MessageSquare },
+];
 
-export function DashboardHeader({
-  vendors,
-  selectedVendorId,
-  isSending,
-  onSelectVendor,
-  onResetDemo,
-  onReplayIntro,
-  onToggleShortcuts,
-}: DashboardHeaderProps) {
-  const activeVendor =
-    vendors.find((v) => v.id === selectedVendorId) ?? vendors[0];
+export function DashboardHeader() {
+  const pathname = usePathname();
+  const {
+    vendors,
+    selectedVendorId,
+    currentUser,
+    activeOrdersCount,
+    readyCount,
+    theme,
+    toggleTheme,
+    selectVendor,
+  } = useVendorStore();
+
+  const isRouteActive = (href: string) => {
+    if (href === '/') return pathname === '/';
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
+
+  const isLoginActive = isRouteActive('/login');
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#1f1b16]/10 bg-[#fdfbf7]/95 backdrop-blur-sm">
-      <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <BrandLogo tone="dark" size="md" />
+    <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+      {/* Subtle top saffron-gold heritage accent line */}
+      <div className="h-[2px] w-full bg-gradient-to-r from-[#8C2D19] via-[#C88A2E] to-[#8C2D19] dark:from-[#B8432A] dark:via-[#E0A444] dark:to-[#B8432A]" />
+
+      <div className="mx-auto max-w-6xl px-4 py-3 sm:px-6">
+        <div className="flex items-center justify-between gap-3">
+          {/* Logo */}
+          <Link
+            href="/"
+            className="flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none"
+          >
+            <BrandLogo mode="auto" size="md" />
             <div className="min-w-0">
-              <h1 className="text-[15px] font-medium tracking-[-0.01em] text-[#1f1b16] sm:text-base">
-                Min Al Dhafra{' '}
+              <div className="flex items-baseline gap-1.5">
+                <span className="truncate font-serif text-lg font-semibold tracking-tight text-[var(--ink-primary)]">
+                  Min Al Dhafra
+                </span>
                 <span
                   lang="ar"
                   dir="rtl"
-                  className="font-arabic font-medium text-[#7c2d12]"
+                  className="hidden font-arabic text-sm font-semibold text-[#8C2D19] dark:text-[#E0A444] sm:inline"
                 >
-                  (من الظفرة)
-                </span>{' '}
-                — Vendor &amp; Youth Ops Dashboard
-              </h1>
-              <p className="mt-0.5 font-mono text-[11px] text-[#7b7266]">
-                Team 404: Footprint Not Found · Booth {activeVendor.boothCode} ·{' '}
-                {activeVendor.location}
-              </p>
+                  من الظفرة
+                </span>
+              </div>
             </div>
-          </div>
+          </Link>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex min-w-[260px] flex-1 items-center sm:flex-initial">
+          {/* Desktop Navigation (6 items) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 md:flex"
+          >
+            {DESKTOP_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+              const active = isRouteActive(href);
+              const badgeCount =
+                href === '/orders'
+                  ? activeOrdersCount
+                  : href === '/runners'
+                  ? readyCount
+                  : 0;
+
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={`mad-btn relative h-9 rounded-lg px-3 text-sm ${
+                    active ? 'mad-btn-primary' : 'mad-btn-ghost'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={1.75} />
+                  <span>{label}</span>
+                  {badgeCount > 0 && (
+                    <span
+                      className={`ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold ${
+                        active
+                          ? 'bg-[#FAF8F5] text-[#8C2D19]'
+                          : 'bg-[#C88A2E]/20 text-[#8C2D19] dark:bg-[#E0A444]/20 dark:text-[#E0A444]'
+                      }`}
+                    >
+                      {badgeCount}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Right Controls: Simple Shop Selector + Subtle Account Button + Light/Dark Toggle */}
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="relative flex items-center">
               <Store
-                className="pointer-events-none absolute left-3 h-4 w-4 text-[#5e554a]"
-                strokeWidth={1.5}
+                className="pointer-events-none absolute left-3 h-4 w-4 text-[#8C2D19] dark:text-[#E0A444]"
+                strokeWidth={1.75}
               />
-              <label htmlFor="vendor-selector" className="sr-only">
-                Select Al Dhafra vendor
+              <label htmlFor="header-vendor-select" className="sr-only">
+                Select family shop
               </label>
               <select
-                id="vendor-selector"
+                id="header-vendor-select"
                 value={selectedVendorId}
-                onChange={(e) => onSelectVendor(e.target.value)}
-                className="h-9 w-full rounded-[10px] border border-[#1f1b16]/10 bg-[#efe9df] pl-9 pr-8 text-xs font-medium text-[#1f1b16] transition-colors duration-150 hover:border-[#1f1b16]/25 sm:text-[13px]"
+                onChange={(e) => selectVendor(e.target.value)}
+                className="h-11 max-w-[140px] truncate rounded-full border border-[var(--border-strong)] bg-[var(--bg-raised)] pl-9 pr-7 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:border-[#C88A2E] dark:hover:border-[#E0A444] sm:max-w-[210px]"
               >
-                {vendors.map((vendor) => (
-                  <option key={vendor.id} value={vendor.id}>
-                    {vendor.displayLabel}
+                {vendors.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-[#15803d]/20 bg-[#f0fdf4] px-3 text-xs font-medium text-[#166534]">
-              <span
-                className={`h-2 w-2 rounded-full bg-[#15803d] transition-transform duration-150 ${
-                  isSending ? 'scale-125' : 'scale-100'
+            <Link
+              href="/login"
+              aria-label={
+                currentUser
+                  ? `Account: ${currentUser.name}`
+                  : 'Sign in to Min Al Dhafra'
+              }
+              title={
+                currentUser
+                  ? `${currentUser.name} (${currentUser.role})`
+                  : 'Sign in'
+              }
+              className={`mad-btn relative h-11 w-11 shrink-0 rounded-full p-0 ${
+                isLoginActive ? 'mad-btn-primary' : 'mad-btn-secondary'
+              }`}
+            >
+              <User
+                className={`h-5 w-5 ${
+                  isLoginActive
+                    ? 'text-[#FAF8F5]'
+                    : 'text-[#8C2D19] dark:text-[#E0A444]'
                 }`}
+                strokeWidth={1.75}
               />
-              <span>WhatsApp Business API: Connected</span>
-            </div>
+              {currentUser && (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg-surface)] bg-[#15803D] dark:bg-[#16A34A]"
+                />
+              )}
+            </Link>
 
             <button
               type="button"
-              onClick={onReplayIntro}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-2.5 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:bg-[#efe9df] hover:text-[#1f1b16]"
-              title="Replay opening calibration sequence"
+              onClick={toggleTheme}
+              aria-label={
+                theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+              }
+              title={
+                theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
+              }
+              className="mad-btn mad-btn-secondary h-11 w-11 shrink-0 rounded-full p-0"
             >
-              <Play className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Intro</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleShortcuts}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-2.5 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:bg-[#efe9df] hover:text-[#1f1b16]"
-              title="Keyboard shortcuts (?)"
-              aria-label="Show keyboard shortcuts"
-            >
-              <Keyboard className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <kbd className="font-mono text-[10px] text-[#7b7266]">?</kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={onResetDemo}
-              className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] px-3 text-xs font-medium text-[#5e554a] transition-colors duration-150 hover:border-[#7c2d12]/40 hover:text-[#7c2d12]"
-              title="Reset dashboard state to initial Liwa Festival numbers (R)"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Reset demo</span>
+              {theme === 'dark' ? (
+                <Sun className="h-5 w-5 text-[#E0A444]" strokeWidth={1.75} />
+              ) : (
+                <Moon className="h-5 w-5 text-[#8C2D19]" strokeWidth={1.75} />
+              )}
             </button>
           </div>
         </div>

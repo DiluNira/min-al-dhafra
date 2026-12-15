@@ -1,21 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BRAND_ASSETS } from '@/lib/brand';
 import { BrandLogo } from './BrandLogo';
 
-interface CinematicLoaderProps {
-  replayToken: number;
-}
-
-const SESSION_INTRO_KEY = 'mad-intro-seen';
-
-export function CinematicLoader({ replayToken }: CinematicLoaderProps) {
-  const [phase, setPhase] = useState<'hidden' | 'active' | 'exiting'>('hidden');
-
-  const dismiss = useCallback(() => {
-    setPhase((current) => (current === 'active' ? 'exiting' : current));
-  }, []);
+/**
+ * Automatic emblem-branded page-reload splash (~850ms).
+ * Plays once per full browser load/reload when AppShell mounts.
+ * No manual replay/reload button is exposed anywhere in the UI.
+ */
+export function CinematicLoader() {
+  const [phase, setPhase] = useState<'active' | 'exiting' | 'hidden'>('active');
 
   useEffect(() => {
     const prefersReducedMotion =
@@ -27,115 +22,90 @@ export function CinematicLoader({ replayToken }: CinematicLoaderProps) {
       return;
     }
 
-    const alreadySeen =
-      typeof window !== 'undefined' &&
-      window.sessionStorage.getItem(SESSION_INTRO_KEY) === '1';
-
-    if (alreadySeen && replayToken === 0) {
-      setPhase('hidden');
-      return;
-    }
-
-    if (typeof window !== 'undefined') {
-      window.sessionStorage.setItem(SESSION_INTRO_KEY, '1');
-    }
-
-    setPhase('active');
-
     const exitTimer = window.setTimeout(() => {
       setPhase('exiting');
-    }, 1050);
+    }, 560);
 
     const unmountTimer = window.setTimeout(() => {
       setPhase('hidden');
-    }, 1620);
+    }, 860);
 
     return () => {
       window.clearTimeout(exitTimer);
       window.clearTimeout(unmountTimer);
     };
-  }, [replayToken]);
-
-  useEffect(() => {
-    if (phase !== 'active') return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === ' ') {
-        event.preventDefault();
-        dismiss();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, dismiss]);
+  }, []);
 
   if (phase === 'hidden') return null;
 
   return (
     <div
       role="status"
-      aria-label="Opening Min Al Dhafra operations ledger"
-      className={`fixed inset-0 z-50 flex flex-col justify-between bg-[#161513] px-6 py-8 text-[#efe9df] transition-transform duration-[540ms] [transition-timing-function:cubic-bezier(0.76,0,0.24,1)] sm:px-10 sm:py-10 ${
+      aria-label="Loading Min Al Dhafra"
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#FAF8F5] text-[#1C1917] transition-all duration-300 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] dark:bg-[#141210] dark:text-[#FAF8F5] ${
         phase === 'exiting'
-          ? '-translate-y-full pointer-events-none'
-          : 'translate-y-0'
+          ? 'pointer-events-none opacity-0 scale-[1.02]'
+          : 'opacity-100 scale-100'
       }`}
     >
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-b border-[#efe9df]/10 pb-4">
-        <div className="flex items-center gap-3">
-          <BrandLogo tone="light" size="sm" />
-          <span className="font-mono text-xs text-[#aaa398]">
-            Al Dhafra · Liwa International Festival
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={dismiss}
-          className="rounded-md border border-[#efe9df]/15 px-2.5 py-1 font-mono text-xs text-[#aaa398] transition-colors duration-150 hover:border-[#efe9df]/40 hover:text-[#efe9df]"
-        >
-          Skip (Esc)
-        </button>
-      </div>
+      {/* Subtle Arabian pointed-arch & saffron-gold ring framing the Dallah wax-seal */}
+      <div className="relative flex flex-col items-center justify-center">
+        <div className="relative flex h-44 w-44 items-center justify-center">
+          <svg
+            viewBox="0 0 180 180"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+            fill="none"
+            aria-hidden="true"
+          >
+            {/* Outer saffron-gold ring */}
+            <circle
+              cx="90"
+              cy="90"
+              r="82"
+              className="ring-pulse stroke-[#C88A2E]/45 dark:stroke-[#E0A444]/45"
+              strokeWidth="1.25"
+            />
+            {/* Inner dashed provenance ring */}
+            <circle
+              cx="90"
+              cy="90"
+              r="74"
+              className="ring-pulse stroke-[#8C2D19]/35 dark:stroke-[#B8432A]/45"
+              strokeWidth="1"
+              strokeDasharray="3 4"
+            />
+            {/* Animated Arabian pointed arch silhouette */}
+            <path
+              d="M36 142 V84 C36 62 56 44 90 22 C124 44 144 62 144 84 V142"
+              className="arch-draw stroke-[#C88A2E] dark:stroke-[#E0A444]"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
 
-      <div className="mx-auto w-full max-w-5xl py-8">
-        <div className="overflow-hidden">
-          <p className="cinematic-rise font-mono text-xs text-[#d6b38c]">
-            WhatsApp Cloud API v21.0 · 80 / 10 / 10 Ledger
+          <div className="seal-reveal relative z-10">
+            <BrandLogo mode="auto" size="xl" framed={false} />
+          </div>
+        </div>
+
+        <div className="cinematic-rise mt-5 flex flex-col items-center text-center">
+          <div className="flex items-baseline gap-2.5">
+            <span className="font-serif text-2xl font-semibold tracking-tight text-[#1C1917] dark:text-[#FAF8F5]">
+              {BRAND_ASSETS.wordmarkEn}
+            </span>
+            <span
+              lang="ar"
+              dir="rtl"
+              className="font-arabic text-xl font-semibold text-[#8C2D19] dark:text-[#E0A444]"
+            >
+              {BRAND_ASSETS.wordmarkAr}
+            </span>
+          </div>
+          <p className="mt-1.5 font-mono text-[11px] uppercase tracking-[0.18em] text-[#786D62] dark:text-[#B8AFA6]">
+            Al Dhafra Provenance · 80 / 10 / 10
           </p>
         </div>
-
-        <div className="mt-3 flex flex-wrap items-baseline gap-3 overflow-hidden">
-          <h2 className="cinematic-rise text-3xl font-medium tracking-[-0.02em] text-[#efe9df] sm:text-5xl">
-            {BRAND_ASSETS.wordmarkEn}
-          </h2>
-          <span
-            lang="ar"
-            dir="rtl"
-            className="cinematic-rise font-arabic text-2xl font-medium text-[#d6b38c] sm:text-4xl"
-          >
-            {BRAND_ASSETS.wordmarkAr}
-          </span>
-        </div>
-
-        <p className="cinematic-rise mt-3 max-w-xl text-sm text-[#aaa398]">
-          Syncing homestead artisan readiness and youth runner dispatch routes
-          from Mezaira&apos;a and Madinat Zayed.
-        </p>
-
-        <div className="mt-8">
-          <div className="relative h-[2px] w-full overflow-hidden rounded-full bg-[#efe9df]/15">
-            <div className="corridor-sweep h-full w-full bg-[#d6b38c]" />
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-[11px] text-[#aaa398]">
-            <span>01 Mezaira&apos;a Homestead</span>
-            <span className="text-center">02 Liwa Courier Hub</span>
-            <span className="text-right">03 Dubai / Abu Dhabi</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between border-t border-[#efe9df]/10 pt-4 font-mono text-[11px] text-[#8a847a]">
-        <span>Team 404: Footprint Not Found</span>
-        <span>Tatweer Hackathon Edition 2</span>
       </div>
     </div>
   );

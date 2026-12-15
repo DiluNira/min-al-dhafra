@@ -1,6 +1,7 @@
 'use client';
 
-import { Camera, ChevronRight } from 'lucide-react';
+import { ArrowRight, Camera, ChevronRight } from 'lucide-react';
+import { PipelineFilter } from '@/context/VendorStoreContext';
 import {
   ORDER_STAGES,
   Order,
@@ -10,8 +11,6 @@ import {
 } from '@/lib/types';
 import { StatusGlyph } from './StatusGlyph';
 
-export type PipelineFilter = OrderStage | 'ALL' | 'ACTIVE';
-
 interface OrderPipelineTableProps {
   orders: Order[];
   filter: PipelineFilter;
@@ -19,6 +18,22 @@ interface OrderPipelineTableProps {
   activeDemoOrderId: string | null;
   selectedOrderId: string | null;
   onSelectOrder: (orderId: string) => void;
+  onAdvanceOrder?: (orderId: string, nextStage: OrderStage) => void;
+}
+
+function getQuickAdvance(
+  stage: OrderStage
+): { nextStage: OrderStage; label: string } | null {
+  if (stage === 'PAID') {
+    return { nextStage: 'WHATSAPP_SENT', label: 'Send WhatsApp Ping' };
+  }
+  if (stage === 'WHATSAPP_SENT') {
+    return { nextStage: 'VENDOR_READY', label: 'Mark Ready (جاهز)' };
+  }
+  if (stage === 'VENDOR_READY') {
+    return { nextStage: 'DISPATCHED', label: 'Dispatch Runner QC' };
+  }
+  return null;
 }
 
 export function OrderPipelineTable({
@@ -28,6 +43,7 @@ export function OrderPipelineTable({
   activeDemoOrderId,
   selectedOrderId,
   onSelectOrder,
+  onAdvanceOrder,
 }: OrderPipelineTableProps) {
   const filteredOrders = orders.filter((order) => {
     if (filter === 'ACTIVE') return order.stage !== 'DISPATCHED';
@@ -39,169 +55,196 @@ export function OrderPipelineTable({
   const dispatchedCount = orders.filter((o) => o.stage === 'DISPATCHED').length;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
-      <div className="flex flex-col gap-3 border-b border-[#1f1b16]/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+    <section className="heritage-card overflow-hidden rounded-2xl">
+      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <h2 className="text-sm font-medium text-[#1f1b16] sm:text-base">
-            Order &amp; fulfillment pipeline
+          <h2 className="font-serif text-base font-semibold text-[var(--ink-primary)] sm:text-lg">
+            Order &amp; Fulfillment Pipeline
           </h2>
-          <p className="mt-0.5 text-xs text-[#5e554a]">
-            Click any row or press{' '}
-            <kbd className="rounded bg-[#efe9df] px-1.5 py-0.5 font-mono text-[10px] text-[#1f1b16]">
-              j
-            </kbd>{' '}
-            /{' '}
-            <kbd className="rounded bg-[#efe9df] px-1.5 py-0.5 font-mono text-[10px] text-[#1f1b16]">
-              k
-            </kbd>{' '}
-            to inspect route, split, and QC proof
+          <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
+            Tap any order to inspect homestead route, 80/10/10 split, and runner
+            QC proof
           </p>
         </div>
 
         <div
-          className="inline-flex flex-wrap rounded-[10px] border border-[#1f1b16]/10 bg-[#efe9df] p-1 text-xs font-medium"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 text-xs"
           role="group"
           aria-label="Filter pipeline orders"
         >
-          <button
-            type="button"
-            onClick={() => onChangeFilter('ALL')}
-            className={`rounded-md px-3 py-1.5 transition-colors duration-150 ${
-              filter === 'ALL'
-                ? 'bg-[#1f1b16] text-[#fdfbf7]'
-                : 'text-[#5e554a] hover:text-[#1f1b16]'
-            }`}
-          >
-            All ({orders.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeFilter('ACTIVE')}
-            className={`rounded-md px-3 py-1.5 transition-colors duration-150 ${
-              filter === 'ACTIVE'
-                ? 'bg-[#1f1b16] text-[#fdfbf7]'
-                : 'text-[#5e554a] hover:text-[#1f1b16]'
-            }`}
-          >
-            In fulfillment ({activeCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeFilter('DISPATCHED')}
-            className={`rounded-md px-3 py-1.5 transition-colors duration-150 ${
-              filter === 'DISPATCHED'
-                ? 'bg-[#1f1b16] text-[#fdfbf7]'
-                : 'text-[#5e554a] hover:text-[#1f1b16]'
-            }`}
-          >
-            Dispatched ({dispatchedCount})
-          </button>
+          {(
+            [
+              { id: 'ALL', label: `All (${orders.length})` },
+              { id: 'ACTIVE', label: `Active (${activeCount})` },
+              { id: 'DISPATCHED', label: `Dispatched (${dispatchedCount})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChangeFilter(tab.id)}
+              className={`mad-btn min-h-[34px] rounded-lg px-3 py-1 text-xs ${
+                filter === tab.id ? 'mad-btn-primary' : 'mad-btn-ghost'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
       </div>
 
       {filteredOrders.length === 0 ? (
         <div className="px-6 py-12 text-center">
-          <p className="text-sm font-medium text-[#1f1b16]">
+          <p className="font-serif text-base font-medium text-[var(--ink-primary)]">
             No orders match this stage filter
           </p>
-          <p className="mt-1 text-xs text-[#5e554a]">
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
             Currently filtering by{' '}
-            <span className="font-mono text-[#1f1b16]">
-              {filter === 'ACTIVE' ? 'In fulfillment' : STAGE_LABELS[filter as OrderStage]}
+            <span className="font-mono text-[var(--ink-primary)]">
+              {filter === 'ACTIVE'
+                ? 'Active'
+                : STAGE_LABELS[filter as OrderStage]}
             </span>
             .
           </p>
           <button
             type="button"
             onClick={() => onChangeFilter('ALL')}
-            className="mt-4 rounded-[10px] border border-[#1f1b16]/15 bg-[#efe9df] px-3.5 py-2 text-xs font-medium text-[#1f1b16] transition-colors duration-150 hover:bg-[#e5ddd0]"
+            className="mad-btn mad-btn-secondary mt-4 h-9 rounded-xl px-4 text-xs"
           >
-            Clear filter
+            Show all orders
           </button>
         </div>
       ) : (
         <>
-          {/* Mobile record list (< md) */}
-          <ul className="divide-y divide-[#1f1b16]/10 md:hidden">
+          {/* Mobile stacked order cards (< md) — zero horizontal overflow on 375px */}
+          <div className="space-y-3 p-3.5 md:hidden">
             {filteredOrders.map((order) => {
               const isSelected = order.id === selectedOrderId;
               const isDemo = order.id === activeDemoOrderId;
+              const quickAction = getQuickAdvance(order.stage);
+              const stageIdx = ORDER_STAGES.indexOf(order.stage);
+
               return (
-                <li key={order.id}>
+                <article
+                  key={order.id}
+                  className={`rounded-xl border p-4 transition-colors duration-150 ${
+                    isSelected
+                      ? 'border-[#C88A2E] bg-[var(--bg-raised)] dark:border-[#E0A444]'
+                      : isDemo
+                      ? 'border-[#8C2D19]/40 bg-[var(--bg-subtle)] dark:border-[#E0A444]/40'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => onSelectOrder(order.id)}
-                    className={`flex w-full items-start justify-between gap-3 px-4 py-4 text-left transition-colors duration-150 ${
-                      isSelected
-                        ? 'bg-[#efe9df]'
-                        : isDemo
-                        ? 'bg-[#efe9df]/50'
-                        : 'hover:bg-[#f7f4ee]'
-                    }`}
+                    className="w-full text-left"
                   >
-                    <div className="min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <StatusGlyph stage={order.stage} />
-                        <span className="font-mono text-xs font-medium text-[#1f1b16]">
-                          {order.id}
-                        </span>
-                        <span className="text-xs text-[#5e554a]">
-                          {order.touristCity}
-                        </span>
-                        {isDemo && (
-                          <span className="rounded bg-[#7c2d12] px-1.5 py-0.5 font-mono text-[10px] text-[#fdfbf7]">
-                            Live demo
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusGlyph stage={order.stage} />
+                          <span className="font-mono text-xs font-semibold text-[var(--ink-primary)]">
+                            {order.id}
                           </span>
-                        )}
+                          <span className="text-xs text-[var(--ink-secondary)]">
+                            · {order.touristCity}
+                          </span>
+                          {isDemo && (
+                            <span className="rounded bg-[#8C2D19] px-1.5 py-0.5 font-mono text-[10px] text-[#FAF8F5] dark:bg-[#B8432A]">
+                              Live
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1.5 text-sm font-medium text-[var(--ink-primary)]">
+                          {order.items}
+                        </p>
                       </div>
-                      <p className="text-sm font-medium text-[#1f1b16]">
-                        {order.items}
-                      </p>
-                      <p className="text-xs text-[#5e554a]">
-                        {STAGE_LABELS[order.stage]} · {order.runnerName}
-                      </p>
-                      <p className="font-mono text-[11px] text-[#7b7266] tabular-nums">
-                        80% Family AED {order.familyShareAed} · 10% Runner AED{' '}
-                        {order.runnerShareAed} · 10% Ops AED{' '}
-                        {order.platformShareAed}
-                      </p>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <span className="font-mono text-sm font-semibold text-[var(--ink-primary)] tabular-nums">
+                          AED {order.totalAed}
+                        </span>
+                        <ChevronRight
+                          className="h-4 w-4 text-[var(--ink-muted)]"
+                          strokeWidth={1.75}
+                        />
+                      </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-2">
-                      <span className="font-mono text-sm font-medium text-[#1f1b16] tabular-nums">
-                        AED {order.totalAed}
+
+                    {/* 4-stage progress pills */}
+                    <div className="mt-3 grid grid-cols-4 gap-1">
+                      {ORDER_STAGES.map((stageKey, index) => {
+                        const completed = index <= stageIdx;
+                        return (
+                          <div
+                            key={stageKey}
+                            className={`h-1.5 rounded-full ${
+                              completed
+                                ? order.stage === 'DISPATCHED'
+                                  ? 'bg-[#15803D] dark:bg-[#22C55E]'
+                                  : 'bg-[#8C2D19] dark:bg-[#E0A444]'
+                                : 'bg-[var(--bg-raised)]'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--ink-secondary)]">
+                      <span>{STAGE_SHORT_LABELS[order.stage]}</span>
+                      <span className="font-mono text-[var(--ink-muted)]">
+                        {order.runnerName}
                       </span>
-                      <ChevronRight
-                        className="h-4 w-4 text-[#7b7266]"
-                        strokeWidth={1.5}
-                      />
                     </div>
+
+                    <p className="mt-1.5 font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
+                      80% Family AED {order.familyShareAed} · 10% Runner AED{' '}
+                      {order.runnerShareAed}
+                    </p>
                   </button>
-                </li>
+
+                  {onAdvanceOrder && quickAction && (
+                    <div className="mt-3 border-t border-[var(--border-hairline)] pt-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAdvanceOrder(order.id, quickAction.nextStage)
+                        }
+                        className="mad-btn mad-btn-primary min-h-[42px] w-full px-3 py-2 text-xs"
+                      >
+                        <span>{quickAction.label}</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  )}
+                </article>
               );
             })}
-          </ul>
+          </div>
 
           {/* Desktop ledger table (>= md) */}
           <div className="hidden overflow-x-auto md:block">
             <table className="w-full min-w-[740px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[#1f1b16]/10 bg-[#f7f4ee] text-xs font-medium text-[#5e554a]">
-                  <th className="px-6 py-2.5 font-medium">Order</th>
-                  <th className="px-4 py-2.5 font-medium">
-                    Items &amp; youth runner
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--ink-secondary)]">
+                  <th className="px-6 py-3 font-medium">Order</th>
+                  <th className="px-4 py-3 font-medium">
+                    Items &amp; Youth Runner
                   </th>
-                  <th className="px-4 py-2.5 font-medium">4-stage progress</th>
-                  <th className="px-6 py-2.5 text-right font-medium">
-                    80% / 10% / 10% split (AED)
+                  <th className="px-4 py-3 font-medium">4-Stage Progress</th>
+                  <th className="px-6 py-3 text-right font-medium">
+                    80 / 10 / 10 Split (AED)
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1f1b16]/10">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredOrders.map((order) => {
                   const stageIdx = ORDER_STAGES.indexOf(order.stage);
                   const isDemo = order.id === activeDemoOrderId;
                   const isSelected = order.id === selectedOrderId;
                   const needsPickup = order.stage === 'VENDOR_READY';
+                  const quickAction = getQuickAdvance(order.stage);
 
                   return (
                     <tr
@@ -216,56 +259,56 @@ export function OrderPipelineTable({
                       }}
                       className={`cursor-pointer transition-colors duration-150 ${
                         isSelected
-                          ? 'bg-[#efe9df]'
+                          ? 'bg-[var(--bg-raised)]'
                           : isDemo
-                          ? 'bg-[#efe9df]/55 hover:bg-[#efe9df]'
-                          : 'hover:bg-[#f7f4ee]'
+                          ? 'bg-[var(--bg-subtle)] hover:bg-[var(--bg-raised)]'
+                          : 'hover:bg-[var(--bg-subtle)]'
                       }`}
                     >
-                      <td className="px-6 py-3.5 align-top">
+                      <td className="px-6 py-4 align-top">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-medium text-[#1f1b16] tabular-nums">
+                          <span className="font-mono text-xs font-semibold text-[var(--ink-primary)] tabular-nums">
                             {order.id}
                           </span>
                           {isDemo && (
-                            <span className="rounded bg-[#7c2d12] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#fdfbf7]">
+                            <span className="rounded bg-[#8C2D19] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#FAF8F5] dark:bg-[#B8432A]">
                               Live
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-xs text-[#5e554a]">
+                        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                           {order.touristCity}
                         </p>
-                        <p className="mt-1 font-mono text-[11px] text-[#7b7266] tabular-nums">
+                        <p className="mt-1 font-mono text-[11px] text-[var(--ink-muted)] tabular-nums">
                           {order.paymentMethod} · {order.updatedAt}
                         </p>
                       </td>
 
-                      <td className="px-4 py-3.5 align-top">
-                        <p className="font-medium text-[#1f1b16]">
+                      <td className="px-4 py-4 align-top">
+                        <p className="font-medium text-[var(--ink-primary)]">
                           {order.items}
                         </p>
-                        <p className="mt-1 text-xs text-[#5e554a]">
+                        <p className="mt-1 text-xs text-[var(--ink-secondary)]">
                           {order.runnerName} ({order.runnerArea})
                         </p>
                         {order.qcPhotoLabel && (
-                          <span className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-[#15803d]">
-                            <Camera className="h-3 w-3" strokeWidth={1.5} />
+                          <span className="mt-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-[#15803D] dark:text-[#22C55E]">
+                            <Camera className="h-3 w-3" strokeWidth={1.75} />
                             {order.qcPhotoLabel}
                           </span>
                         )}
                       </td>
 
-                      <td className="px-4 py-3.5 align-top">
+                      <td className="px-4 py-4 align-top">
                         <div className="flex items-center gap-2">
                           <StatusGlyph stage={order.stage} />
                           <span
                             className={`text-xs font-medium ${
                               order.stage === 'DISPATCHED'
-                                ? 'text-[#15803d]'
+                                ? 'text-[#15803D] dark:text-[#22C55E]'
                                 : needsPickup
-                                ? 'text-[#7c2d12]'
-                                : 'text-[#1f1b16]'
+                                ? 'text-[#8C2D19] dark:text-[#E0A444]'
+                                : 'text-[var(--ink-primary)]'
                             }`}
                           >
                             {STAGE_LABELS[order.stage]}
@@ -279,21 +322,21 @@ export function OrderPipelineTable({
                             return (
                               <div key={stageKey} className="min-w-0">
                                 <div
-                                  className={`h-1 w-full rounded-full ${
+                                  className={`h-1.5 w-full rounded-full ${
                                     completed
                                       ? order.stage === 'DISPATCHED'
-                                        ? 'bg-[#15803d]'
+                                        ? 'bg-[#15803D] dark:bg-[#22C55E]'
                                         : current && needsPickup
-                                        ? 'bg-[#7c2d12]'
-                                        : 'bg-[#5e554a]'
-                                      : 'bg-[#e7e0d6]'
+                                        ? 'bg-[#8C2D19] dark:bg-[#B8432A]'
+                                        : 'bg-[#C88A2E] dark:bg-[#E0A444]'
+                                      : 'bg-[var(--bg-raised)]'
                                   }`}
                                 />
                                 <p
                                   className={`mt-1 truncate text-[10px] ${
                                     completed
-                                      ? 'font-medium text-[#1f1b16]'
-                                      : 'text-[#7b7266]'
+                                      ? 'font-medium text-[var(--ink-primary)]'
+                                      : 'text-[var(--ink-muted)]'
                                   }`}
                                   title={STAGE_LABELS[stageKey]}
                                 >
@@ -303,21 +346,35 @@ export function OrderPipelineTable({
                             );
                           })}
                         </div>
+
+                        {onAdvanceOrder && quickAction && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onAdvanceOrder(order.id, quickAction.nextStage);
+                            }}
+                            className="mad-btn mad-btn-secondary mt-2.5 h-7 rounded-lg px-2.5 text-[11px]"
+                          >
+                            <span>{quickAction.label}</span>
+                            <ArrowRight className="h-3 w-3" strokeWidth={1.75} />
+                          </button>
+                        )}
                       </td>
 
-                      <td className="px-6 py-3.5 text-right align-top">
-                        <p className="font-mono text-sm font-medium text-[#1f1b16] tabular-nums">
-                          {order.totalAed}
+                      <td className="px-6 py-4 text-right align-top">
+                        <p className="font-mono text-sm font-semibold text-[var(--ink-primary)] tabular-nums">
+                          AED {order.totalAed}
                         </p>
                         <div className="mt-1 space-y-0.5 font-mono text-[11px] tabular-nums">
-                          <p className="text-[#7c2d12]">
+                          <p className="text-[#8C2D19] dark:text-[#E0A444]">
                             80% Family: {order.familyShareAed}
                           </p>
-                          <p className="text-[#5e554a]">
+                          <p className="text-[var(--ink-secondary)]">
                             10% Runner: {order.runnerShareAed}
                           </p>
-                          <p className="text-[#7b7266]">
-                            10% Platform: {order.platformShareAed}
+                          <p className="text-[var(--ink-muted)]">
+                            10% Ops: {order.platformShareAed}
                           </p>
                         </div>
                       </td>

@@ -1,3 +1,31 @@
+export const DEFAULT_ADMIN_WHATSAPP_NUMBER = '+971 56 936 6806';
+export const DEFAULT_ADMIN_WHATSAPP_DIGITS = '971569366806';
+
+export function normalizeWhatsAppNumber(
+  input: string | undefined | null,
+  fallback = DEFAULT_ADMIN_WHATSAPP_DIGITS
+): string {
+  if (typeof input !== 'string') return fallback;
+  const digits = input.replace(/[^0-9]/g, '').slice(0, 15);
+  return digits.length >= 7 ? digits : fallback;
+}
+
+export function formatWhatsAppDisplay(input: string | undefined | null): string {
+  const digits = normalizeWhatsAppNumber(input);
+  if (digits.startsWith('971') && digits.length === 12) {
+    return `+971 ${digits.slice(3, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
+  }
+  return `+${digits}`;
+}
+
+export function buildWhatsAppDeepLink(
+  phone: string | undefined | null,
+  text: string
+): string {
+  const digits = normalizeWhatsAppNumber(phone);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
 export interface WhatsAppInteractiveButton {
   id: string;
   title: string;
@@ -38,7 +66,7 @@ export async function sendWhatsAppCloudMessage({
     };
   }
 
-  const normalizedTo = to.replace(/[^0-9]/g, '');
+  const normalizedTo = normalizeWhatsAppNumber(to);
   const endpoint = `https://graph.facebook.com/v21.0/${phoneNumberId}/messages`;
 
   const payload =

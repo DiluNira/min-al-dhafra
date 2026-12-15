@@ -1,0 +1,1164 @@
+#!/usr/bin/env node
+/**
+ * Adversarial Backend & QA Stress-Test Suite ("Battle Royale")
+ * Directly compiles (to a temp directory) and invokes:
+ *   1. Cloudflare Pages Functions: functions/api/whatsapp/{webhook,events}.ts
+ *   2. Next.js App Router API Routes: src/app/api/whatsapp/{webhook,events}/route.ts
+ * Plus validates the static export in out/.
+ */
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+// Create temp build directory inside repo root so Node resolves node_modules/next cleanly,
+// and always remove it in finally {}.
+const TMP_BUILD_DIR = fs.mkdtempSync(path.join(REPO_ROOT, '.tmp-stress-build-'));
+
+const results = [];
+const latencies = [];
+
+async function runTest(suite, name, fn) {
+  const start = performance.now();
+  try {
+    await fn();
+    const durationMs = performance.now() - start;
+    latencies.push(durationMs);
+    results.push({ suite, name, passed: true, durationMs });
+  } catch (err) {
+    const durationMs = performance.now() - start;
+    latencies.push(durationMs);
+    results.push({
+      suite,
+      name,
+      passed: false,
+      durationMs,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+function rewritePathAliases(dir, srcBaseDir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      rewritePathAliases(fullPath, srcBaseDir);
+    } else if (entry.name.endsWith('.js')) {
+      const content = fs.readFileSync(fullPath, 'utf8');
+      if (content.includes('"@/') || content.includes("'@/")) {
+        const relToSrc = path.relative(path.dirname(fullPath), srcBaseDir).replace(/\\/g, '/');
+        const prefix = relToSrc.startsWith('.') ? relToSrc : `./${relToSrc}`;
+        const updated = content
+          .replace(/require\("@\//g, `require("${prefix}/`)
+          .replace(/require\('@\//g, `require('${prefix}/`);
+        fs.writeFileSync(fullPath, updated, 'utf8');
+      }
+    }
+  }
+}
+
+function compileTargets() {
+  const tscBin = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
+  const tmpTsConfig = path.join(TMP_BUILD_DIR, 'tsconfig.stress.json');
+  const outDir = path.join(TMP_BUILD_DIR, 'dist');
+
+  const config = {
+    compilerOptions: {
+      target: 'ES2022',
+      module: 'commonjs',
+      moduleResolution: 'node',
+      esModuleInterop: true,
+      strict: false,
+      skipLibCheck: true,
+      outDir,
+      rootDir: REPO_ROOT,
+      baseUrl: REPO_ROOT,
+      paths: {
+        '@/*': ['src/*'],
+      },
+    },
+    files: [
+      path.join(REPO_ROOT, 'functions/api/whatsapp/webhook.ts'),
+      path.join(REPO_ROOT, 'functions/api/whatsapp/events.ts'),
+      path.join(REPO_ROOT, 'functions/_lib/db.ts'),
+      path.join(REPO_ROOT, 'functions/_lib/auth.ts'),
+      path.join(REPO_ROOT, 'functions/api/health.ts'),
+      path.join(REPO_ROOT, 'functions/api/auth/register.ts'),
+      path.join(REPO_ROOT, 'functions/api/auth/login.ts'),
+      path.join(REPO_ROOT, 'functions/api/auth/logout.ts'),
+      path.join(REPO_ROOT, 'functions/api/auth/me.ts'),
+      path.join(REPO_ROOT, 'functions/api/vendors.ts'),
+      path.join(REPO_ROOT, 'functions/api/orders.ts'),
+      path.join(REPO_ROOT, 'functions/api/passes.ts'),
+      path.join(REPO_ROOT, 'functions/api/admin/init-db.ts'),
+      path.join(REPO_ROOT, 'src/app/api/whatsapp/webhook/route.ts'),
+      path.join(REPO_ROOT, 'src/app/api/whatsapp/events/route.ts'),
+      path.join(REPO_ROOT, 'src/lib/mock-data.ts'),
+      path.join(REPO_ROOT, 'src/lib/webhook-store.ts'),
+      path.join(REPO_ROOT, 'src/lib/whatsapp-client.ts'),
+      path.join(REPO_ROOT, 'src/lib/types.ts'),
+    ],
+  };
+
+  fs.writeFileSync(tmpTsConfig, JSON.stringify(config, null, 2), 'utf8');
+  execFileSync(tscBin, ['-p', tmpTsConfig], { cwd: REPO_ROOT, stdio: 'pipe' });
+
+  const compiledSrcDir = path.join(outDir, 'src');
+  rewritePathAliases(outDir, compiledSrcDir);
+
+  const require = createRequire(import.meta.url);
+  const { NextRequest } = require('next/server');
+
+  const cfWebhook = require(path.join(outDir, 'functions/api/whatsapp/webhook.js'));
+  const cfEvents = require(path.join(outDir, 'functions/api/whatsapp/events.js'));
+  const nextWebhook = require(path.join(outDir, 'src/app/api/whatsapp/webhook/route.js'));
+  const nextEvents = require(path.join(outDir, 'src/app/api/whatsapp/events/route.js'));
+  const mockData = require(path.join(outDir, 'src/lib/mock-data.js'));
+
+  const cfHealth = require(path.join(outDir, 'functions/api/health.js'));
+  const cfAuthRegister = require(path.join(outDir, 'functions/api/auth/register.js'));
+  const cfAuthLogin = require(path.join(outDir, 'functions/api/auth/login.js'));
+  const cfAuthLogout = require(path.join(outDir, 'functions/api/auth/logout.js'));
+  const cfAuthMe = require(path.join(outDir, 'functions/api/auth/me.js'));
+  const cfVendors = require(path.join(outDir, 'functions/api/vendors.js'));
+  const cfOrders = require(path.join(outDir, 'functions/api/orders.js'));
+  const cfPasses = require(path.join(outDir, 'functions/api/passes.js'));
+  const cfAdminInitDb = require(path.join(outDir, 'functions/api/admin/init-db.js'));
+
+  return {
+    NextRequest,
+    cfWebhook,
+    cfEvents,
+    nextWebhook,
+    nextEvents,
+    mockData,
+    cfHealth,
+    cfAuthRegister,
+    cfAuthLogin,
+    cfAuthLogout,
+    cfAuthMe,
+    cfVendors,
+    cfOrders,
+    cfPasses,
+    cfAdminInitDb,
+  };
+}
+
+function assertNoXssOrControlChars(str, label) {
+  assert.equal(typeof str, 'string', `${label}: expected string`);
+  assert.equal(/<script/i.test(str), false, `${label}: contains <script tag: ${str}`);
+  assert.equal(/<\/?[a-z][^>]*>/i.test(str), false, `${label}: contains raw HTML tag: ${str}`);
+  assert.equal(/[<>]/.test(str), false, `${label}: contains raw angle bracket: ${str}`);
+  assert.equal(/[\u0000-\u001F\u007F]/.test(str), false, `${label}: contains control char: ${JSON.stringify(str)}`);
+}
+
+function assertCorsHeaders(res, expectedMethods) {
+  assert.equal(res.headers.get('access-control-allow-origin'), '*', 'Missing Access-Control-Allow-Origin: *');
+  assert.ok(
+    res.headers.get('access-control-allow-methods')?.includes(expectedMethods),
+    `Expected Access-Control-Allow-Methods to include ${expectedMethods}, got ${res.headers.get('access-control-allow-methods')}`
+  );
+  assert.ok(res.headers.get('access-control-allow-headers'), 'Missing Access-Control-Allow-Headers');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff', 'Missing X-Content-Type-Options: nosniff');
+  assert.equal(res.headers.get('cache-control'), 'no-store', 'Missing Cache-Control: no-store');
+}
+
+function resetStores() {
+  globalThis.__minAlDhafraCfWebhookEvents = [];
+  globalThis.__minAlDhafraWebhookEvents = [];
+}
+
+async function main() {
+  const suiteStart = performance.now();
+  let burstMetrics = {};
+
+  try {
+    const {
+      NextRequest,
+      cfWebhook,
+      cfEvents,
+      nextWebhook,
+      nextEvents,
+      mockData,
+      cfHealth,
+      cfAuthRegister,
+      cfAuthLogin,
+      cfAuthLogout,
+      cfAuthMe,
+      cfVendors,
+      cfOrders,
+      cfPasses,
+      cfAdminInitDb,
+    } = compileTargets();
+
+    // Unified adapters for CF Pages Functions and Next.js App Router
+    const targets = [
+      {
+        name: 'Cloudflare Pages Functions',
+        runtime: 'cloudflare-pages-functions',
+        webhook: {
+          OPTIONS: () => cfWebhook.onRequestOptions(),
+          GET: (url, env = {}) => cfWebhook.onRequestGet({ request: new Request(url, { method: 'GET' }), env }),
+          POST: (body, headers = {}, env = {}) =>
+            cfWebhook.onRequestPost({
+              request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/webhook', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body,
+              }),
+              env,
+            }),
+          PUT: () => cfWebhook.onRequest(),
+          DELETE: () => cfWebhook.onRequest(),
+          PATCH: () => cfWebhook.onRequest(),
+        },
+        events: {
+          OPTIONS: () => cfEvents.onRequestOptions(),
+          GET: (env = {}) => cfEvents.onRequestGet({ env }),
+          POST: () => cfEvents.onRequest(),
+          PUT: () => cfEvents.onRequest(),
+          DELETE: () => cfEvents.onRequest(),
+          PATCH: () => cfEvents.onRequest(),
+        },
+      },
+      {
+        name: 'Next.js App Router',
+        runtime: 'nextjs-app-router',
+        webhook: {
+          OPTIONS: () => nextWebhook.OPTIONS(),
+          GET: async (url, env = {}) => {
+            const prev = process.env.WHATSAPP_VERIFY_TOKEN;
+            if (env.WHATSAPP_VERIFY_TOKEN !== undefined) {
+              process.env.WHATSAPP_VERIFY_TOKEN = env.WHATSAPP_VERIFY_TOKEN;
+            } else {
+              delete process.env.WHATSAPP_VERIFY_TOKEN;
+            }
+            try {
+              return await nextWebhook.GET(new NextRequest(url, { method: 'GET' }));
+            } finally {
+              if (prev === undefined) delete process.env.WHATSAPP_VERIFY_TOKEN;
+              else process.env.WHATSAPP_VERIFY_TOKEN = prev;
+            }
+          },
+          POST: (body, headers = {}) =>
+            nextWebhook.POST(
+              new NextRequest('http://localhost:3000/api/whatsapp/webhook', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...headers },
+                body,
+              })
+            ),
+          PUT: () => nextWebhook.PUT(),
+          DELETE: () => nextWebhook.DELETE(),
+          PATCH: () => nextWebhook.PATCH(),
+        },
+        events: {
+          OPTIONS: () => nextEvents.OPTIONS(),
+          GET: () => nextEvents.GET(),
+          POST: () => nextEvents.POST(),
+          PUT: () => nextEvents.PUT(),
+          DELETE: () => nextEvents.DELETE(),
+          PATCH: () => nextEvents.PATCH(),
+        },
+      },
+    ];
+
+    // =========================================================================
+    // 1. HTTP Method & CORS Fuzzing
+    // =========================================================================
+    for (const t of targets) {
+      await runTest('1. Method & CORS', `[${t.name}] OPTIONS /webhook -> 204 + CORS`, async () => {
+        const res = await t.webhook.OPTIONS();
+        assert.equal(res.status, 204);
+        assertCorsHeaders(res, 'GET, POST, OPTIONS');
+      });
+
+      await runTest('1. Method & CORS', `[${t.name}] OPTIONS /events -> 204 + CORS`, async () => {
+        const res = await t.events.OPTIONS();
+        assert.equal(res.status, 204);
+        assertCorsHeaders(res, 'GET, OPTIONS');
+      });
+
+      for (const method of ['PUT', 'DELETE', 'PATCH']) {
+        await runTest('1. Method & CORS', `[${t.name}] ${method} /webhook -> 405 + Allow`, async () => {
+          const res = await t.webhook[method]();
+          assert.equal(res.status, 405);
+          assert.equal(res.headers.get('allow'), 'GET, POST, OPTIONS');
+          assertCorsHeaders(res, 'GET, POST, OPTIONS');
+        });
+      }
+
+      for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+        await runTest('1. Method & CORS', `[${t.name}] ${method} /events -> 405 + Allow`, async () => {
+          const res = await t.events[method]();
+          assert.equal(res.status, 405);
+          assert.equal(res.headers.get('allow'), 'GET, OPTIONS');
+          assertCorsHeaders(res, 'GET, OPTIONS');
+        });
+      }
+
+      await runTest('1. Method & CORS', `[${t.name}] GET /events -> 200 + runtime & mode`, async () => {
+        const res = await t.events.GET();
+        assert.equal(res.status, 200);
+        assertCorsHeaders(res, 'GET, OPTIONS');
+        const data = await res.json();
+        assert.equal(data.connected, true);
+        assert.equal(data.runtime, t.runtime);
+        assert.equal(data.mode, 'sandbox');
+        assert.ok(Array.isArray(data.events));
+      });
+    }
+
+    // =========================================================================
+    // 2. Meta WhatsApp Webhook Verification Attacks
+    // =========================================================================
+    for (const t of targets) {
+      const base = 'https://min-al-dhafra.pages.dev/api/whatsapp/webhook';
+
+      await runTest('2. Webhook Verification', `[${t.name}] Valid default verify_token -> 200 plain text`, async () => {
+        const res = await t.webhook.GET(
+          `${base}?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=CHALLENGE_98765.ok-1`
+        );
+        assert.equal(res.status, 200);
+        assert.ok(res.headers.get('content-type')?.includes('text/plain'));
+        assert.equal(await res.text(), 'CHALLENGE_98765.ok-1');
+      });
+
+      await runTest('2. Webhook Verification', `[${t.name}] Valid custom env verify_token -> 200 plain text`, async () => {
+        const res = await t.webhook.GET(
+          `${base}?hub.mode=subscribe&hub.verify_token=custom-secret-2026&hub.challenge=11223344`,
+          { WHATSAPP_VERIFY_TOKEN: 'custom-secret-2026' }
+        );
+        assert.equal(res.status, 200);
+        assert.equal(await res.text(), '11223344');
+      });
+
+      await runTest('2. Webhook Verification', `[${t.name}] Wrong verify_token -> 403`, async () => {
+        const res = await t.webhook.GET(
+          `${base}?hub.mode=subscribe&hub.verify_token=wrong-token&hub.challenge=12345`
+        );
+        assert.equal(res.status, 403);
+      });
+
+      await runTest('2. Webhook Verification', `[${t.name}] Missing query params -> 403`, async () => {
+        const r1 = await t.webhook.GET(base);
+        const r2 = await t.webhook.GET(`${base}?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026`);
+        const r3 = await t.webhook.GET(`${base}?hub.mode=unsubscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=123`);
+        assert.equal(r1.status, 403);
+        assert.equal(r2.status, 403);
+        assert.equal(r3.status, 403);
+      });
+
+      await runTest('2. Webhook Verification', `[${t.name}] XSS inside hub.challenge -> 403`, async () => {
+        const xss = encodeURIComponent('<script>alert(1)</script>');
+        const res = await t.webhook.GET(
+          `${base}?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=${xss}`
+        );
+        assert.equal(res.status, 403);
+        const body = await res.text();
+        assert.equal(body.includes('<script>'), false);
+      });
+
+      await runTest('2. Webhook Verification', `[${t.name}] Oversized hub.challenge (>200 chars) -> 403`, async () => {
+        const hugeChallenge = 'A'.repeat(250);
+        const res = await t.webhook.GET(
+          `${base}?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=${hugeChallenge}`
+        );
+        assert.equal(res.status, 403);
+      });
+    }
+
+    // =========================================================================
+    // 3. Malformed & Adversarial POST Payloads
+    // =========================================================================
+    for (const t of targets) {
+      resetStores();
+
+      const badBodies = [
+        ['Invalid JSON {broken', '{broken'],
+        ['Empty body', ''],
+        ['JSON array []', '[]'],
+        ['JSON primitive 123', '123'],
+        ['JSON null', 'null'],
+        ['JSON string', '"hello"'],
+      ];
+
+      for (const [label, body] of badBodies) {
+        await runTest('3. Adversarial POST', `[${t.name}] ${label} -> 400`, async () => {
+          const res = await t.webhook.POST(body);
+          assert.equal(res.status, 400);
+          const data = await res.json();
+          assert.ok(data.error);
+        });
+      }
+
+      await runTest('3. Adversarial POST', `[${t.name}] Oversized ASCII payload (>70KB) -> 413`, async () => {
+        const bigBody = JSON.stringify({ pad: 'X'.repeat(72 * 1024) });
+        const res = await t.webhook.POST(bigBody);
+        assert.equal(res.status, 413);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] Oversized UTF-8 Arabic payload (>70KB bytes, <64K chars) -> 413`, async () => {
+        // Each Arabic char is 2 bytes in UTF-8. 36,000 chars = 72,000 bytes > 65,536 bytes!
+        const bigArabicBody = JSON.stringify({ pad: 'د'.repeat(36000) });
+        assert.ok(bigArabicBody.length < 64 * 1024, 'Sanity: UTF-16 length < 64K');
+        assert.ok(Buffer.byteLength(bigArabicBody, 'utf8') > 64 * 1024, 'Sanity: UTF-8 bytes > 64KB');
+        const res = await t.webhook.POST(bigArabicBody);
+        assert.equal(res.status, 413);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] Declared Content-Length > 64KB -> 413`, async () => {
+        const res = await t.webhook.POST('{}', { 'Content-Length': String(75 * 1024) });
+        assert.equal(res.status, 413);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] XSS / HTML / Control-char injection sanitized`, async () => {
+        resetStores();
+        const xssPayload = {
+          object: 'whatsapp_business_account',
+          orderId: 'ORD-<script>alert(1)</script>99',
+          vendorPhone: '<img src=x onerror=alert(1)>+971-50-412-8891',
+          runnerPhone: 'javascript:alert(1)',
+          totalAed: 150,
+          entry: [
+            {
+              changes: [
+                {
+                  field: 'messages',
+                  value: {
+                    contacts: [{ profile: { name: '<script>steal()</script>Fatima' }, wa_id: '971501112222' }],
+                    messages: [
+                      {
+                        id: 'wamid.<script>x</script>1',
+                        from: '<b>971509981122</b>\u0000\u0007',
+                        type: 'text',
+                        text: {
+                          body: 'REORDER <scr<script>ipt>alert(1)</script><img src=x onerror=alert(1)><svg/onload=alert(1)> Royal Dukhoon\u0000\u001b[31m <script>unclosed',
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        };
+
+        const res = await t.webhook.POST(JSON.stringify(xssPayload));
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        assert.equal(data.processed, 1);
+
+        const evt = data.events[0];
+        assertNoXssOrControlChars(evt.id, 'evt.id');
+        assertNoXssOrControlChars(evt.from, 'evt.from');
+        assertNoXssOrControlChars(evt.orderId, 'evt.orderId');
+        assertNoXssOrControlChars(evt.rawText, 'evt.rawText');
+        assertNoXssOrControlChars(evt.summary, 'evt.summary');
+
+        // Also check stored event via GET /events
+        const evRes = await t.events.GET();
+        const evData = await evRes.json();
+        const stored = evData.events[0];
+        assertNoXssOrControlChars(stored.rawText, 'stored.rawText');
+        assertNoXssOrControlChars(stored.summary, 'stored.summary');
+        assertNoXssOrControlChars(stored.orderId, 'stored.orderId');
+
+        // Standalone nested/unclosed tag attack (no trailing '>' after nested script)
+        const nestedRes = await t.webhook.POST(
+          JSON.stringify({
+            entry: [
+              {
+                changes: [
+                  {
+                    value: {
+                      messages: [
+                        {
+                          id: 'nested_xss_1',
+                          from: '971509981122',
+                          type: 'text',
+                          text: { body: 'REORDER <scr<script>ipt>alert(1)</script>' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+        );
+        assert.equal(nestedRes.status, 200);
+        const nestedData = await nestedRes.json();
+        assertNoXssOrControlChars(nestedData.events[0].rawText, 'nested.rawText');
+      });
+
+      const invalidTotals = [-100, 0, 0.5, 50001, 999999, 'free', null, true];
+      for (const badTotal of invalidTotals) {
+        await runTest('3. Adversarial POST', `[${t.name}] Invalid totalAed (${JSON.stringify(badTotal)}) -> 400`, async () => {
+          const res = await t.webhook.POST(JSON.stringify({ totalAed: badTotal, entry: [] }));
+          assert.equal(res.status, 400);
+        });
+      }
+
+      await runTest('3. Adversarial POST', `[${t.name}] Invalid entry type -> 400`, async () => {
+        const r1 = await t.webhook.POST(JSON.stringify({ entry: 'not-array' }));
+        const r2 = await t.webhook.POST(JSON.stringify({ entry: { bad: true } }));
+        assert.equal(r1.status, 400);
+        assert.equal(r2.status, 400);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] Malformed nested entry items survive cleanly -> 200`, async () => {
+        const res = await t.webhook.POST(
+          JSON.stringify({
+            entry: [
+              null,
+              123,
+              { changes: 'not-array' },
+              { changes: [null, { value: { messages: 'not-array' } }, { value: { messages: [null, 42] } }] },
+            ],
+          })
+        );
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        assert.equal(data.processed, 0);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] DoS loop cap (>50 entries & >50 messages -> capped at 25)`, async () => {
+        const manyMessages = Array.from({ length: 60 }, (_, i) => ({
+          id: `dos_msg_${i}`,
+          from: '971501234567',
+          type: 'text',
+          text: { body: `Ping ${i}` },
+        }));
+        const manyEntries = Array.from({ length: 60 }, (_, i) => ({
+          id: `entry_${i}`,
+          changes: [{ field: 'messages', value: { messages: manyMessages } }],
+        }));
+        // Keep payload under 64KB by using compact structure (60 entries x 1 message each = 60 messages)
+        const compactEntries = Array.from({ length: 60 }, (_, i) => ({
+          changes: [{ value: { messages: [{ id: `m${i}`, from: '971501234567', type: 'text', text: { body: 'hi' } }] } }],
+        }));
+        const raw1 = JSON.stringify({ entry: compactEntries });
+        assert.ok(raw1.length < 64 * 1024);
+        const res1 = await t.webhook.POST(raw1);
+        assert.equal(res1.status, 200);
+        const data1 = await res1.json();
+        assert.ok(data1.processed <= 10, `Expected <= 10 (MAX_ENTRIES), got ${data1.processed}`);
+
+        // Single entry with 60 messages -> capped at MAX_MESSAGES (25)
+        const raw2 = JSON.stringify({ entry: [{ changes: [{ value: { messages: manyMessages } }] }] });
+        assert.ok(raw2.length < 64 * 1024);
+        const res2 = await t.webhook.POST(raw2);
+        assert.equal(res2.status, 200);
+        const data2 = await res2.json();
+        assert.equal(data2.processed, 25, `Expected MAX_MESSAGES=25, got ${data2.processed}`);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] Valid 3-step simulator flow + 80/10/10 split accuracy (AED 150)`, async () => {
+        resetStores();
+
+        // Verify calculateSplit helper directly for AED 150 and other amounts
+        const s150 = mockData.calculateSplit(150);
+        assert.deepEqual(s150, { familyShareAed: 120, runnerShareAed: 15, platformShareAed: 15 });
+        const s250 = mockData.calculateSplit(250);
+        assert.deepEqual(s250, { familyShareAed: 200, runnerShareAed: 25, platformShareAed: 25 });
+
+        // Step 1: Festival QR Scan / 30-Day Reorder
+        const step1Res = await t.webhook.POST(
+          JSON.stringify({
+            object: 'whatsapp_business_account',
+            orderId: 'ORD-8850',
+            totalAed: 150,
+            vendorPhone: '+971 50 412 8891',
+            entry: [
+              {
+                changes: [
+                  {
+                    field: 'messages',
+                    value: {
+                      messages: [
+                        {
+                          id: 'wamid.step1.reorder',
+                          from: '971509981122',
+                          type: 'text',
+                          text: { body: 'REORDER LIF-B14-DUK - Royal Liwa Dukhoon + 2kg Khalas Dates (Dubai)' },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+        );
+        assert.equal(step1Res.status, 200);
+        const step1Data = await step1Res.json();
+        assert.equal(step1Data.processed, 1);
+        assert.equal(step1Data.events[0].eventType, 'TOURIST_REORDER');
+        assert.ok(step1Data.events[0].summary.includes('AED 150'));
+
+        // Step 2: Artisan taps [جاهز / Ready]
+        const step2Res = await t.webhook.POST(
+          JSON.stringify({
+            object: 'whatsapp_business_account',
+            orderId: 'ORD-8850',
+            totalAed: 150,
+            runnerPhone: '+971 50 774 1209',
+            entry: [
+              {
+                changes: [
+                  {
+                    field: 'messages',
+                    value: {
+                      messages: [
+                        {
+                          id: 'wamid.step2.ready',
+                          from: '971504128891',
+                          type: 'interactive',
+                          interactive: {
+                            type: 'button_reply',
+                            button_reply: { id: 'vendor_ready', title: 'جاهز / Ready' },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+        );
+        assert.equal(step2Res.status, 200);
+        const step2Data = await step2Res.json();
+        assert.equal(step2Data.events[0].eventType, 'VENDOR_READY');
+        assert.equal(step2Data.events[0].rawText, 'جاهز / Ready');
+
+        // Step 3: Youth Runner Dispatch + QC Photo with caption
+        const step3Res = await t.webhook.POST(
+          JSON.stringify({
+            object: 'whatsapp_business_account',
+            orderId: 'ORD-8850',
+            totalAed: 150,
+            vendorPhone: '+971 50 412 8891',
+            entry: [
+              {
+                changes: [
+                  {
+                    field: 'messages',
+                    value: {
+                      messages: [
+                        {
+                          id: 'wamid.step3.qc',
+                          from: '971507741209',
+                          type: 'image',
+                          image: {
+                            id: 'media_qc_8850',
+                            mime_type: 'image/jpeg',
+                            caption: 'QC sealed jar dropped at Liwa Courier Hub',
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          })
+        );
+        assert.equal(step3Res.status, 200);
+        const step3Data = await step3Res.json();
+        assert.equal(step3Data.events[0].eventType, 'RUNNER_PICKUP_QC');
+        assert.equal(step3Data.events[0].mediaId, 'media_qc_8850');
+        assert.equal(step3Data.events[0].rawText, 'QC sealed jar dropped at Liwa Courier Hub');
+        assert.ok(step3Data.events[0].summary.includes('AED 120'), `Expected AED 120 in summary: ${step3Data.events[0].summary}`);
+        assert.ok(step3Data.events[0].summary.includes('AED 15'), `Expected AED 15 in summary: ${step3Data.events[0].summary}`);
+      });
+
+      await runTest('3. Adversarial POST', `[${t.name}] Real Meta Cloud API v21.0 webhook payload`, async () => {
+        const metaPayload = {
+          object: 'whatsapp_business_account',
+          entry: [
+            {
+              id: '109876543210',
+              changes: [
+                {
+                  field: 'messages',
+                  value: {
+                    messaging_product: 'whatsapp',
+                    metadata: {
+                      display_phone_number: '971500001234',
+                      phone_number_id: '123456789012345',
+                    },
+                    contacts: [{ profile: { name: 'Sarah Al Mansoori' }, wa_id: '971509981122' }],
+                    messages: [
+                      {
+                        from: '971509981122',
+                        id: 'wamid.HBgNOTcxNTA5OTgxMTIyFQIAERgS',
+                        timestamp: '1765800000',
+                        text: { body: 'طلب إعادة تعبئة دخون ليوا الملكي QR' },
+                        type: 'text',
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        };
+        const res = await t.webhook.POST(JSON.stringify(metaPayload));
+        assert.equal(res.status, 200);
+        const data = await res.json();
+        assert.equal(data.processed, 1);
+        assert.equal(data.events[0].eventType, 'TOURIST_REORDER');
+        assert.equal(data.events[0].from, '971509981122');
+      });
+    }
+
+    // =========================================================================
+    // 4. Concurrency Burst (120 concurrent POSTs) & Memory-Leak Defense
+    // =========================================================================
+    for (const t of targets) {
+      await runTest('4. Concurrency Burst', `[${t.name}] 120 concurrent POSTs -> 0 crashes, bounded <=50, newest-first`, async () => {
+        resetStores();
+        const COUNT = 120;
+        const burstStart = performance.now();
+
+        const reqPromises = Array.from({ length: COUNT }, (_, i) => {
+          const payload = JSON.stringify({
+            object: 'whatsapp_business_account',
+            orderId: `ORD-BURST-${String(i).padStart(3, '0')}`,
+            totalAed: 150,
+            entry: [
+              {
+                changes: [
+                  {
+                    field: 'messages',
+                    value: {
+                      messages: [
+                        {
+                          id: `burst_${i}`,
+                          from: `97150${String(1000000 + i)}`,
+                          type: 'text',
+                          text: { body: `REORDER #${i} <script>alert(${i})</script> Dukhoon` },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            ],
+          });
+          return t.webhook.POST(payload);
+        });
+
+        const responses = await Promise.all(reqPromises);
+        const burstDurationMs = performance.now() - burstStart;
+        burstMetrics[t.name] = { count: COUNT, totalMs: burstDurationMs, avgMs: burstDurationMs / COUNT };
+
+        for (let i = 0; i < responses.length; i++) {
+          assert.equal(responses[i].status, 200, `Request #${i} failed with status ${responses[i].status}`);
+        }
+
+        const eventsRes = await t.events.GET();
+        assert.equal(eventsRes.status, 200);
+        const eventsData = await eventsRes.json();
+        assert.ok(Array.isArray(eventsData.events));
+        assert.equal(eventsData.events.length, 50, `Expected strictly bounded 50 events, got ${eventsData.events.length}`);
+
+        // Verify sanitization and newest-first timestamp ordering
+        for (let i = 0; i < eventsData.events.length; i++) {
+          const ev = eventsData.events[i];
+          assertNoXssOrControlChars(ev.rawText, `burst[${i}].rawText`);
+          assertNoXssOrControlChars(ev.summary, `burst[${i}].summary`);
+          if (i > 0) {
+            const prevTs = Date.parse(eventsData.events[i - 1].receivedAt);
+            const currTs = Date.parse(ev.receivedAt);
+            assert.ok(prevTs >= currTs, `Events not newest-first at index ${i}: ${prevTs} < ${currTs}`);
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 5. Static Export Integrity Check (out/)
+    // =========================================================================
+    const requiredFiles = [
+      'out/index.html',
+      'out/orders.html',
+      'out/pass.html',
+      'out/whatsapp.html',
+      'out/logos/min-al-dhafra-logo-light.png',
+      'out/logos/min-al-dhafra-logo-dark.png',
+    ];
+
+    for (const relPath of requiredFiles) {
+      await runTest('5. Static Export', `Exists & non-empty: ${relPath}`, async () => {
+        const full = path.join(REPO_ROOT, relPath);
+        assert.ok(fs.existsSync(full), `Missing file: ${relPath}`);
+        const stat = fs.statSync(full);
+        assert.ok(stat.size > 0, `Empty file: ${relPath}`);
+      });
+    }
+
+    const htmlPages = ['out/index.html', 'out/orders.html', 'out/pass.html', 'out/whatsapp.html'];
+    for (const relPath of htmlPages) {
+      await runTest('5. Static Export', `Logo refs & no manual Reload/Replay button: ${relPath}`, async () => {
+        const html = fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
+        assert.ok(
+          html.includes('/logos/min-al-dhafra-logo-light.png') &&
+            html.includes('/logos/min-al-dhafra-logo-dark.png'),
+          `${relPath} does not cleanly reference both light and dark logo paths`
+        );
+        assert.equal(
+          /Replay Animation/i.test(html),
+          false,
+          `${relPath} contains forbidden "Replay Animation" button text`
+        );
+        assert.equal(
+          />\s*Reload\s*</i.test(html),
+          false,
+          `${relPath} contains forbidden manual "Reload" button text`
+        );
+      });
+    }
+
+    // =========================================================================
+    // 6. Full-Stack Neon + Edge Auth Endpoints (demo_fallback verification)
+    // =========================================================================
+    await runTest('6. Full-Stack API', 'GET /api/health -> 200 ok + demo_fallback', async () => {
+      const res = await cfHealth.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/health'),
+        env: {},
+      });
+      assert.equal(res.status, 200);
+      const data = await res.json();
+      assert.equal(data.ok, true);
+      assert.equal(data.database, 'demo_fallback');
+      assert.ok(typeof data.timestamp === 'string' && !Number.isNaN(Date.parse(data.timestamp)));
+    });
+
+    await runTest('6. Full-Stack API', 'POST /api/auth/login (admin +971569366806 / 4040) + GET /api/auth/me + logout', async () => {
+      const badRes = await cfAuthLogin.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: '+971569366806', pin: '0000' }),
+        }),
+        env: {},
+      });
+      assert.equal(badRes.status, 401);
+
+      const loginRes = await cfAuthLogin.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: '+971569366806', pin: '4040' }),
+        }),
+        env: {},
+      });
+      assert.equal(loginRes.status, 200);
+      const setCookie = loginRes.headers.get('set-cookie') || '';
+      assert.ok(setCookie.includes('mad_session='), 'Missing mad_session cookie');
+      assert.ok(setCookie.includes('HttpOnly'), 'Missing HttpOnly flag');
+      assert.ok(setCookie.includes('SameSite=Lax'), 'Missing SameSite=Lax flag');
+      const cookiePair = setCookie.split(';')[0];
+
+      const meRes = await cfAuthMe.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/me', {
+          headers: { Cookie: cookiePair },
+        }),
+        env: {},
+      });
+      assert.equal(meRes.status, 200);
+      const meData = await meRes.json();
+      assert.equal(meData.authenticated, true);
+      assert.equal(meData.user.role, 'admin');
+      assert.equal(meData.user.phone, '+971569366806');
+
+      const tamperedRes = await cfAuthMe.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/me', {
+          headers: { Cookie: cookiePair + 'tampered' },
+        }),
+        env: {},
+      });
+      const tamperedData = await tamperedRes.json();
+      assert.equal(tamperedData.authenticated, false);
+
+      const logoutRes = await cfAuthLogout.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/logout', { method: 'POST' }),
+        env: {},
+      });
+      assert.equal(logoutRes.status, 200);
+      assert.ok((logoutRes.headers.get('set-cookie') || '').includes('Max-Age=0'));
+    });
+
+    await runTest('6. Full-Stack API', 'POST /api/auth/register -> 201 + duplicate 409', async () => {
+      const regRes = await cfAuthRegister.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Runner Khaled',
+            phone: '+971507741209',
+            pin: '2026',
+            role: 'runner',
+            vendorId: 'umm-saeed',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(regRes.status, 201);
+      const regData = await regRes.json();
+      assert.equal(regData.ok, true);
+      assert.equal(regData.user.role, 'runner');
+      assert.ok((regRes.headers.get('set-cookie') || '').includes('mad_session='));
+
+      const dupRes = await cfAuthRegister.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Runner Khaled Dup',
+            phone: '+971507741209',
+            pin: '2026',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(dupRes.status, 409);
+    });
+
+    await runTest('6. Full-Stack API', 'GET & POST /api/vendors', async () => {
+      const getRes = await cfVendors.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/vendors'),
+        env: {},
+      });
+      assert.equal(getRes.status, 200);
+      const getData = await getRes.json();
+      assert.ok(Array.isArray(getData.vendors) && getData.vendors.length >= 3);
+
+      const postRes = await cfVendors.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/vendors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'liwa-saffron-house',
+            name: 'Liwa Saffron House',
+            arabic_name: 'بيت زعفران ليوا',
+            category: 'Spices & Perfumes',
+            location: 'Liwa',
+            data_source: 'test',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(postRes.status, 201);
+      const postData = await postRes.json();
+      assert.equal(postData.vendor.id, 'liwa-saffron-house');
+      assert.equal(postData.vendor.data_source, 'test');
+    });
+
+    await runTest('6. Full-Stack API', 'GET, POST (80/10/10 split), PATCH /api/orders', async () => {
+      const postRes = await cfOrders.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'ORD-TEST-9001',
+            vendorId: 'umm-saeed',
+            customerName: 'Gypsophilla QA',
+            customerCity: 'Dubai',
+            itemName: 'Royal Liwa Dukhoon',
+            totalAed: 250,
+            dataSource: 'test',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(postRes.status, 201);
+      const created = await postRes.json();
+      assert.equal(created.order.familyShareAed, 200);
+      assert.equal(created.order.runnerShareAed, 25);
+      assert.equal(created.order.platformShareAed, 25);
+
+      const patchRes = await cfOrders.onRequestPatch({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'ORD-TEST-9001',
+            stage: 'DISPATCHED',
+            runnerName: 'Rashid Al Mansoori',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(patchRes.status, 200);
+      const patched = await patchRes.json();
+      assert.equal(patched.order.status, 'delivered');
+      assert.equal(patched.order.stage, 'DISPATCHED');
+      assert.equal(patched.order.runnerName, 'Rashid Al Mansoori');
+
+      const getRes = await cfOrders.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders?vendorId=umm-saeed'),
+        env: {},
+      });
+      assert.equal(getRes.status, 200);
+      const list = await getRes.json();
+      assert.ok(list.orders.some((o) => o.id === 'ORD-TEST-9001'));
+    });
+
+    await runTest('6. Full-Stack API', 'GET & POST /api/passes + static out/login.html', async () => {
+      const postRes = await cfPasses.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: 'umm-saeed',
+            passCode: 'MAD-2026-TEST1',
+            holderPhone: '+971501112233',
+            dataSource: 'test',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(postRes.status, 201);
+
+      const getRes = await cfPasses.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes?vendorId=umm-saeed'),
+        env: {},
+      });
+      assert.equal(getRes.status, 200);
+      const data = await getRes.json();
+      assert.ok(data.passes.some((p) => p.pass_code === 'MAD-2026-TEST1'));
+
+      const loginHtmlPath = path.join(REPO_ROOT, 'out/login.html');
+      assert.ok(fs.existsSync(loginHtmlPath), 'Missing out/login.html');
+      assert.ok(fs.statSync(loginHtmlPath).size > 0, 'Empty out/login.html');
+
+      const setupHtmlPath = path.join(REPO_ROOT, 'out/setup.html');
+      assert.ok(fs.existsSync(setupHtmlPath), 'Missing out/setup.html');
+      assert.ok(fs.statSync(setupHtmlPath).size > 0, 'Empty out/setup.html');
+    });
+
+    await runTest('6. Full-Stack API', 'POST /api/admin/init-db (OPTIONS, 405, 401, PIN 4040, AUTH_SECRET, Admin cookie)', async () => {
+      const optRes = await cfAdminInitDb.onRequestOptions();
+      assert.equal(optRes.status, 204);
+      assertCorsHeaders(optRes, 'POST, OPTIONS');
+
+      const getRes = await cfAdminInitDb.onRequest();
+      assert.equal(getRes.status, 405);
+      assert.equal(getRes.headers.get('allow'), 'POST, OPTIONS');
+      assertCorsHeaders(getRes, 'POST, OPTIONS');
+
+      const unauthRes = await cfAdminInitDb.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: '9999' }),
+        }),
+        env: {},
+      });
+      assert.equal(unauthRes.status, 401);
+
+      const pinRes = await cfAdminInitDb.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: '4040' }),
+        }),
+        env: {},
+      });
+      assert.equal(pinRes.status, 200);
+      assertCorsHeaders(pinRes, 'GET, POST, PATCH, OPTIONS');
+      const pinData = await pinRes.json();
+      assert.equal(pinData.ok, true);
+      assert.equal(pinData.mode, 'demo_fallback');
+      assert.equal(
+        pinData.message,
+        'Add DATABASE_URL in Cloudflare Pages Environment Variables to activate Neon Postgres.'
+      );
+
+      const secretRes = await cfAdminInitDb.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ secret: 'super-secret-edge-key-2026' }),
+        }),
+        env: { AUTH_SECRET: 'super-secret-edge-key-2026' },
+      });
+      assert.equal(secretRes.status, 200);
+      const secretData = await secretRes.json();
+      assert.equal(secretData.ok, true);
+      assert.equal(secretData.mode, 'demo_fallback');
+
+      const loginRes = await cfAuthLogin.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: '+971569366806', pin: '4040' }),
+        }),
+        env: {},
+      });
+      const cookiePair = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+
+      const cookieRes = await cfAdminInitDb.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
+          method: 'POST',
+          headers: { Cookie: cookiePair },
+        }),
+        env: {},
+      });
+      assert.equal(cookieRes.status, 200);
+      const cookieData = await cookieRes.json();
+      assert.equal(cookieData.ok, true);
+      assert.equal(cookieData.mode, 'demo_fallback');
+    });
+  } finally {
+    fs.rmSync(TMP_BUILD_DIR, { recursive: true, force: true });
+  }
+
+  // Print crisp summary report
+  const totalSuiteMs = performance.now() - suiteStart;
+  const passed = results.filter((r) => r.passed).length;
+  const failed = results.filter((r) => !r.passed).length;
+  const sortedLat = [...latencies].sort((a, b) => a - b);
+  const p50 = sortedLat[Math.floor(sortedLat.length * 0.5)] ?? 0;
+  const p95 = sortedLat[Math.floor(sortedLat.length * 0.95)] ?? 0;
+  const max = sortedLat[sortedLat.length - 1] ?? 0;
+
+  console.log('\n============================================================');
+  console.log(' MIN AL DHAFRA — ADVERSARIAL BACKEND & QA STRESS TEST REPORT');
+  console.log('============================================================');
+  console.log(`Total: ${results.length} | Passed: ${passed} | Failed: ${failed}`);
+  console.log(
+    `Latency: p50=${p50.toFixed(2)}ms | p95=${p95.toFixed(2)}ms | max=${max.toFixed(2)}ms | suite=${totalSuiteMs.toFixed(1)}ms`
+  );
+  for (const [k, v] of Object.entries(burstMetrics)) {
+    console.log(`Burst (${k}): ${v.count} concurrent POSTs in ${v.totalMs.toFixed(2)}ms (${v.avgMs.toFixed(3)}ms/req)`);
+  }
+
+  if (failed > 0) {
+    console.log('\n--- FAILURES ---');
+    for (const r of results.filter((x) => !x.passed)) {
+      console.log(`FAIL [${r.suite}] ${r.name}\n  -> ${r.error}`);
+    }
+    process.exitCode = 1;
+  } else {
+    console.log('\nALL TESTS PASSED (100%).');
+  }
+}
+
+main().catch((err) => {
+  console.error('Fatal test runner error:', err);
+  fs.rmSync(TMP_BUILD_DIR, { recursive: true, force: true });
+  process.exit(1);
+});

@@ -1,4 +1,11 @@
 import { Order, VendorProfile, WhatsAppMessage } from './types';
+import {
+  DEFAULT_ADMIN_WHATSAPP_DIGITS,
+  DEFAULT_ADMIN_WHATSAPP_NUMBER,
+} from './whatsapp-client';
+
+export const ADMIN_WHATSAPP_NUMBER = DEFAULT_ADMIN_WHATSAPP_NUMBER;
+export const ADMIN_WHATSAPP_DIGITS = DEFAULT_ADMIN_WHATSAPP_DIGITS;
 
 export interface PayoutSplit {
   familyShareAed: number;
@@ -22,7 +29,7 @@ export const VENDORS: VendorProfile[] = [
     specialty: 'Dukhoon & Khalas Dates',
     displayLabel: "Umm Saeed's Liwa Kitchen · Mezaira'a · Dukhoon & Khalas Dates",
     boothCode: 'LIF-B14',
-    phone: '+971 50 412 8891',
+    phone: ADMIN_WHATSAPP_NUMBER,
     featuredProduct: {
       name: 'Royal Liwa Dukhoon',
       arabicName: 'دخون ليوا الملكي',
@@ -49,7 +56,7 @@ export const VENDORS: VendorProfile[] = [
     specialty: 'Al Sadu Crafts',
     displayLabel: "Um Rashid's Sadu Loom · Madinat Zayed · Al Sadu Crafts",
     boothCode: 'LIF-C07',
-    phone: '+971 50 673 2204',
+    phone: ADMIN_WHATSAPP_NUMBER,
     featuredProduct: {
       name: 'Handwoven Al Sadu Table Runner',
       arabicName: 'مفرش سدو يدوي من الظفرة',
@@ -76,7 +83,7 @@ export const VENDORS: VendorProfile[] = [
     specialty: 'Sidr Honey & Ghee',
     displayLabel: 'Al Dhafra Desert Apiary · Liwa Oasis · Sidr Honey & Ghee',
     boothCode: 'LIF-A19',
-    phone: '+971 50 884 1950',
+    phone: ADMIN_WHATSAPP_NUMBER,
     featuredProduct: {
       name: 'Liwa Samr & Sidr Raw Honey Duo',
       arabicName: 'عسل سدر وسمر ليوا الطبيعي',

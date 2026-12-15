@@ -1,9 +1,25 @@
 'use client';
 
-import { Camera, Check, CheckCheck, MessageSquare, Send, ShoppingBag } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  CheckCheck,
+  ExternalLink,
+  MessageCircle,
+  MessageSquare,
+  Phone,
+  RotateCcw,
+  Send,
+  ShoppingBag,
+} from 'lucide-react';
+import { DemoStep, useVendorStore } from '@/context/VendorStoreContext';
 import { VendorProfile, WhatsAppMessage } from '@/lib/types';
-
-export type DemoStep = 0 | 1 | 2 | 3;
+import {
+  DEFAULT_ADMIN_WHATSAPP_DIGITS,
+  DEFAULT_ADMIN_WHATSAPP_NUMBER,
+  buildWhatsAppDeepLink,
+  formatWhatsAppDisplay,
+} from '@/lib/whatsapp-client';
 
 interface WhatsAppSimulatorProps {
   vendor: VendorProfile;
@@ -24,138 +40,189 @@ export function WhatsAppSimulator({
   onSimulateVendorReady,
   onSimulateRunnerPickup,
 }: WhatsAppSimulatorProps) {
+  const {
+    activeWhatsAppNumber,
+    activeWhatsAppDigits,
+    setActiveWhatsAppNumber,
+    resetWhatsAppNumber,
+  } = useVendorStore();
+
   const step1Active = demoStep === 0 || demoStep === 3;
   const canRunStep2 = demoStep === 1 && !isSending;
   const canRunStep3 = demoStep === 2 && !isSending;
 
+  const isCustomNumber = activeWhatsAppDigits !== DEFAULT_ADMIN_WHATSAPP_DIGITS;
+  const formattedNumber = formatWhatsAppDisplay(activeWhatsAppNumber);
+
+  const reorderDeepLink = buildWhatsAppDeepLink(
+    activeWhatsAppNumber,
+    `REORDER ${vendor.featuredProduct.sku} | Pass ${vendor.passId} (${vendor.featuredProduct.name}) - Min Al Dhafra`
+  );
+  const artisanReadyDeepLink = buildWhatsAppDeepLink(
+    activeWhatsAppNumber,
+    `جاهز / Ready — ${vendor.name} (${vendor.boothCode}) order packed and ready for Youth Runner pickup.`
+  );
+
   return (
-    <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#1f1b16]/10 bg-[#fdfbf7]">
-      <div className="border-b border-[#1f1b16]/10 px-5 py-4">
-        <div className="flex items-start justify-between gap-2">
+    <section className="heritage-card flex h-full flex-col overflow-hidden rounded-2xl">
+      <div className="border-b border-[var(--border-hairline)] px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <MessageSquare
-              className="h-4 w-4 shrink-0 text-[#5e554a]"
-              strokeWidth={1.5}
-            />
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[#15803D] dark:text-[#22C55E]">
+              <MessageSquare className="h-4 w-4" strokeWidth={1.75} />
+            </span>
             <div>
-              <h2 className="text-sm font-medium text-[#1f1b16] sm:text-base">
-                Live WhatsApp stream &amp; simulator
+              <h2 className="font-serif text-base font-semibold text-[var(--ink-primary)]">
+                WhatsApp Cloud Simulator
               </h2>
-              <p className="mt-0.5 font-mono text-[11px] text-[#7b7266]">
+              <p className="mt-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
                 POST /api/whatsapp/webhook · {vendor.location}
               </p>
             </div>
           </div>
+
+          <a
+            href={reorderDeepLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mad-btn mad-btn-whatsapp h-8 rounded-full px-3 text-[11px]"
+          >
+            <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.9} />
+            <span>Open in WhatsApp</span>
+            <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+          </a>
         </div>
 
-        <div className="mt-4 space-y-2">
+        {/* Editable Active WhatsApp Number Bar */}
+        <div className="mt-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label
+              htmlFor="active-whatsapp-number"
+              className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C2D19] dark:text-[#E0A444]"
+            >
+              <Phone className="h-3 w-3" strokeWidth={1.85} />
+              <span>Active WhatsApp Number</span>
+            </label>
+            <span className="font-mono text-[10px] text-[#15803D] dark:text-[#22C55E]">
+              wa.me/{activeWhatsAppDigits}
+            </span>
+          </div>
+
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+            <input
+              id="active-whatsapp-number"
+              type="tel"
+              value={activeWhatsAppNumber}
+              onChange={(e) => setActiveWhatsAppNumber(e.target.value)}
+              placeholder={DEFAULT_ADMIN_WHATSAPP_NUMBER}
+              className="h-9 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[var(--accent-gold)] focus:outline-none"
+            />
+            <div className="flex items-center gap-1.5">
+              {isCustomNumber && (
+                <button
+                  type="button"
+                  onClick={resetWhatsAppNumber}
+                  className="mad-btn mad-btn-ghost h-9 rounded-lg px-2.5 text-[11px]"
+                  title={`Reset to default admin number (${DEFAULT_ADMIN_WHATSAPP_NUMBER})`}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Default</span>
+                </button>
+              )}
+              <a
+                href={artisanReadyDeepLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mad-btn mad-btn-secondary h-9 rounded-lg px-3 text-[11px]"
+                title={`Send live [جاهز / Ready] ping to ${formattedNumber}`}
+              >
+                <span>Test Live Ping</span>
+                <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+              </a>
+            </div>
+          </div>
+          <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+            Live target:{' '}
+            <strong className="font-mono text-[var(--ink-primary)]">
+              {formattedNumber}
+            </strong>{' '}
+            — updates all QR stickers, deep links &amp; webhook simulations.
+          </p>
+        </div>
+
+        <div className="mt-4 space-y-2.5">
           <button
             type="button"
             disabled={isSending}
             onClick={onSimulateReorder}
-            className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-left text-xs font-medium transition-colors duration-150 ${
-              step1Active
-                ? 'border-[#7c2d12] bg-[#7c2d12] text-[#fdfbf7] hover:bg-[#63230e]'
-                : 'border-[#1f1b16]/10 bg-[#efe9df] text-[#1f1b16] hover:bg-[#e5ddd0]'
-            } disabled:opacity-60`}
+            className={`mad-btn min-h-[44px] w-full justify-between px-3.5 py-2.5 text-left text-xs ${
+              step1Active ? 'mad-btn-primary' : 'mad-btn-secondary'
+            }`}
           >
             <span className="flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <ShoppingBag className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>1. Simulate Tourist 30-Day Reorder (Dubai)</span>
             </span>
-            <span className="flex items-center gap-1.5">
-              {demoStep >= 1 && (
-                <Check
-                  className={`h-3.5 w-3.5 ${
-                    step1Active ? 'text-[#fdfbf7]' : 'text-[#15803d]'
-                  }`}
-                  strokeWidth={2}
-                />
-              )}
-              <kbd
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
+            {demoStep >= 1 && (
+              <Check
+                className={`h-4 w-4 shrink-0 ${
                   step1Active
-                    ? 'bg-[#fdfbf7]/15 text-[#fdfbf7]'
-                    : 'bg-[#fdfbf7] text-[#7b7266]'
+                    ? 'text-[#FAF8F5]'
+                    : 'text-[#15803D] dark:text-[#22C55E]'
                 }`}
-              >
-                1
-              </kbd>
-            </span>
+                strokeWidth={2}
+              />
+            )}
           </button>
 
           <button
             type="button"
             disabled={!canRunStep2}
             onClick={onSimulateVendorReady}
-            className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-left text-xs font-medium transition-colors duration-150 ${
-              canRunStep2
-                ? 'border-[#7c2d12] bg-[#7c2d12] text-[#fdfbf7] hover:bg-[#63230e]'
-                : demoStep >= 2
-                ? 'border-[#1f1b16]/10 bg-[#efe9df] text-[#1f1b16]'
-                : 'cursor-not-allowed border-[#1f1b16]/10 bg-[#f7f4ee] text-[#7b7266]'
+            className={`mad-btn min-h-[44px] w-full justify-between px-3.5 py-2.5 text-left text-xs ${
+              canRunStep2 ? 'mad-btn-primary' : 'mad-btn-secondary'
             }`}
           >
             <span className="flex items-center gap-2">
-              <Send className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <Send className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>
                 2. Simulate Artisan Tapping{' '}
-                <span lang="ar" dir="rtl" className="font-arabic">
+                <span lang="ar" dir="rtl" className="font-arabic font-semibold">
                   [جاهز / Ready]
                 </span>
               </span>
             </span>
-            <span className="flex items-center gap-1.5">
-              {demoStep >= 2 && (
-                <Check className="h-3.5 w-3.5 text-[#15803d]" strokeWidth={2} />
-              )}
-              <kbd
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                  canRunStep2
-                    ? 'bg-[#fdfbf7]/15 text-[#fdfbf7]'
-                    : 'bg-[#fdfbf7] text-[#7b7266]'
-                }`}
-              >
-                2
-              </kbd>
-            </span>
+            {demoStep >= 2 && (
+              <Check
+                className="h-4 w-4 shrink-0 text-[#15803D] dark:text-[#22C55E]"
+                strokeWidth={2}
+              />
+            )}
           </button>
 
           <button
             type="button"
             disabled={!canRunStep3}
             onClick={onSimulateRunnerPickup}
-            className={`flex w-full items-center justify-between gap-2 rounded-[10px] border px-3.5 py-2.5 text-left text-xs font-medium transition-colors duration-150 ${
-              canRunStep3
-                ? 'border-[#7c2d12] bg-[#7c2d12] text-[#fdfbf7] hover:bg-[#63230e]'
-                : demoStep === 3
-                ? 'border-[#1f1b16]/10 bg-[#efe9df] text-[#1f1b16]'
-                : 'cursor-not-allowed border-[#1f1b16]/10 bg-[#f7f4ee] text-[#7b7266]'
+            className={`mad-btn min-h-[44px] w-full justify-between px-3.5 py-2.5 text-left text-xs ${
+              canRunStep3 ? 'mad-btn-primary' : 'mad-btn-secondary'
             }`}
           >
             <span className="flex items-center gap-2">
-              <Camera className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+              <Camera className="h-4 w-4 shrink-0" strokeWidth={1.75} />
               <span>3. Simulate Youth Runner Pickup &amp; Photo QC</span>
             </span>
-            <span className="flex items-center gap-1.5">
-              {demoStep === 3 && (
-                <Check className="h-3.5 w-3.5 text-[#15803d]" strokeWidth={2} />
-              )}
-              <kbd
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
-                  canRunStep3
-                    ? 'bg-[#fdfbf7]/15 text-[#fdfbf7]'
-                    : 'bg-[#fdfbf7] text-[#7b7266]'
-                }`}
-              >
-                3
-              </kbd>
-            </span>
+            {demoStep === 3 && (
+              <Check
+                className="h-4 w-4 shrink-0 text-[#15803D] dark:text-[#22C55E]"
+                strokeWidth={2}
+              />
+            )}
           </button>
         </div>
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto bg-[#f7f4ee] p-4 max-h-[520px]">
+      <div className="max-h-[540px] flex-1 space-y-3 overflow-y-auto bg-[var(--bg-subtle)] p-4">
         {messages.map((msg) => {
           const isOutbound = msg.direction === 'outbound';
           return (
@@ -163,24 +230,24 @@ export function WhatsAppSimulator({
               key={msg.id}
               className={`message-enter rounded-xl border p-3.5 text-xs ${
                 isOutbound
-                  ? 'ml-4 border-[#1f1b16]/10 bg-[#efe9df]'
-                  : 'mr-4 border-[#1f1b16]/10 bg-[#fdfbf7]'
+                  ? 'ml-3 border-[var(--border-hairline)] bg-[var(--bg-raised)] sm:ml-6'
+                  : 'mr-3 border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:mr-6'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium text-[#1f1b16]">
+                  <span className="font-semibold text-[var(--ink-primary)]">
                     {msg.senderName}
                   </span>
-                  <span className="rounded bg-[#fdfbf7] px-1.5 py-0.5 font-mono text-[10px] text-[#5e554a]">
+                  <span className="heritage-pill-badge rounded px-1.5 py-0.5 font-mono text-[10px]">
                     {msg.senderRole}
                   </span>
                 </div>
-                <div className="flex items-center gap-1 font-mono text-[10px] text-[#7b7266] tabular-nums">
+                <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
                   <span>{msg.timestamp}</span>
                   <CheckCheck
-                    className="h-3.5 w-3.5 text-[#15803d]"
-                    strokeWidth={1.5}
+                    className="h-3.5 w-3.5 text-[#15803D] dark:text-[#22C55E]"
+                    strokeWidth={1.75}
                   />
                 </div>
               </div>
@@ -189,32 +256,32 @@ export function WhatsAppSimulator({
                 <p
                   lang="ar"
                   dir="rtl"
-                  className="mt-2 rounded-lg border border-[#1f1b16]/10 bg-[#fdfbf7] px-3 py-2 font-arabic text-[13px] font-medium leading-relaxed text-[#7c2d12]"
+                  className="mt-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-arabic text-[13px] font-medium leading-relaxed text-[#8C2D19] dark:text-[#E0A444]"
                 >
                   {msg.bodyAr}
                 </p>
               )}
 
-              <p className="mt-2 leading-relaxed text-[#1f1b16]">
+              <p className="mt-2 leading-relaxed text-[var(--ink-primary)]">
                 {msg.bodyEn}
               </p>
 
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#1f1b16]/10 pt-2 font-mono text-[10px] text-[#7b7266]">
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2 font-mono text-[10px] text-[var(--ink-muted)]">
                 <div className="flex items-center gap-2">
                   {msg.orderId && (
-                    <span className="font-medium text-[#1f1b16]">
+                    <span className="font-semibold text-[var(--ink-primary)]">
                       {msg.orderId}
                     </span>
                   )}
                   {msg.attachmentLabel && (
-                    <span className="inline-flex items-center gap-1 text-[#15803d]">
-                      <Camera className="h-3 w-3" strokeWidth={1.5} />
+                    <span className="inline-flex items-center gap-1 text-[#15803D] dark:text-[#22C55E]">
+                      <Camera className="h-3 w-3" strokeWidth={1.75} />
                       {msg.attachmentLabel}
                     </span>
                   )}
                 </div>
                 {msg.webhookStatus && (
-                  <span className="text-[#15803d]">
+                  <span className="text-[#15803D] dark:text-[#22C55E]">
                     Webhook {msg.webhookStatus}
                   </span>
                 )}

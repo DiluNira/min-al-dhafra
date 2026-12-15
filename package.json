@@ -7,10 +7,12 @@
     "build": "next build",
     "build:pages": "node scripts/build-cf-pages.mjs",
     "deploy:pages": "npm run build:pages && npx wrangler pages deploy out --project-name=min-al-dhafra",
+    "db:setup": "node scripts/seed-neon.mjs",
     "start": "next start",
     "lint": "next lint"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "lucide-react": "^0.475.0",
     "next": "^15.5.9",
     "qrcode.react": "^4.2.0",

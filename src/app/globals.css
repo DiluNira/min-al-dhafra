@@ -3,27 +3,80 @@
 @tailwind utilities;
 
 :root {
-  --bg-ground: #f7f4ee;
-  --bg-surface: #fdfbf7;
-  --bg-raised: #efe9df;
-  --hairline: rgba(31, 27, 22, 0.09);
-  --hairline-strong: rgba(31, 27, 22, 0.16);
-  --ink-primary: #1f1b16;
-  --ink-secondary: #5e554a;
-  --ink-muted: #7b7266;
-  --accent-terracotta: #7c2d12;
-  --accent-terracotta-hover: #63230e;
-  --status-ok: #15803d;
-  --status-warn: #9a3412;
+  --bg-ground: #FAF8F5;
+  --bg-surface: #FFFFFF;
+  --bg-raised: #F3EDE3;
+  --bg-subtle: #F7F3EC;
+  --border-hairline: rgba(200, 138, 46, 0.28);
+  --border-strong: rgba(200, 138, 46, 0.5);
+  --border-neutral: rgba(28, 25, 23, 0.1);
+  --ink-primary: #1C1917;
+  --ink-secondary: #574E46;
+  --ink-muted: #786D62;
+  --accent-terracotta: #8C2D19;
+  --accent-terracotta-deep: #762312;
+  --accent-terracotta-hover: #732212;
+  --accent-gold: #C88A2E;
+  --accent-gold-soft: rgba(200, 138, 46, 0.12);
+  --status-ok: #15803D;
+  --status-ok-deep: #126B33;
+  --status-ok-hover: #116630;
+  --status-ok-bg: rgba(21, 128, 61, 0.09);
+  --status-ok-border: rgba(21, 128, 61, 0.28);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-shutter: cubic-bezier(0.76, 0, 0.24, 1);
 }
 
-html,
-body {
+.dark {
+  --bg-ground: #141210;
+  --bg-surface: #1E1B18;
+  --bg-raised: #29241F;
+  --bg-subtle: #191613;
+  --border-hairline: rgba(224, 164, 68, 0.26);
+  --border-strong: rgba(224, 164, 68, 0.48);
+  --border-neutral: rgba(250, 248, 245, 0.1);
+  --ink-primary: #FAF8F5;
+  --ink-secondary: #D4CCC4;
+  --ink-muted: #B8AFA6;
+  --accent-terracotta: #B8432A;
+  --accent-terracotta-deep: #9B3620;
+  --accent-terracotta-hover: #CE5238;
+  --accent-gold: #E0A444;
+  --accent-gold-soft: rgba(224, 164, 68, 0.14);
+  --status-ok: #16A34A;
+  --status-ok-deep: #15803D;
+  --status-ok-hover: #1CB554;
+  --status-ok-bg: rgba(34, 197, 94, 0.12);
+  --status-ok-border: rgba(34, 197, 94, 0.32);
+}
+
+html {
   overflow-x: clip;
   background-color: var(--bg-ground);
   color: var(--ink-primary);
+}
+
+/* Subtle Sweeping Liwa Desert Sand-Dune Contour Texture (Light Mode) */
+body {
+  overflow-x: clip;
+  background-color: #FAF8F5;
+  background-image:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(200, 138, 46, 0.065), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='420' viewBox='0 0 1440 420' fill='none'%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86 L1440 165 C 1200 220, 960 220, 720 165 C 480 110, 240 110, 0 165 Z' fill='%23C88A2E' fill-opacity='0.032'/%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86' stroke='%238C2D19' stroke-opacity='0.075' stroke-width='1.4'/%3E%3Cpath d='M0 116 C 240 60, 480 60, 720 116 C 960 172, 1200 172, 1440 116' stroke='%23C88A2E' stroke-opacity='0.065' stroke-width='1.1'/%3E%3Cpath d='M0 184 C 240 238, 480 238, 720 184 C 960 130, 1200 130, 1440 184' stroke='%23C88A2E' stroke-opacity='0.08' stroke-width='1.5'/%3E%3Cpath d='M0 214 C 240 268, 480 268, 720 214 C 960 160, 1200 160, 1440 214' stroke='%238C2D19' stroke-opacity='0.06' stroke-width='1.1'/%3E%3Cpath d='M0 282 C 120 250, 240 250, 360 282 C 480 314, 600 314, 720 282 C 840 250, 960 250, 1080 282 C 1200 314, 1320 314, 1440 282' stroke='%238C2D19' stroke-opacity='0.065' stroke-width='1.2'/%3E%3Cpath d='M0 364 C 240 318, 480 318, 720 364 C 960 410, 1200 410, 1440 364' stroke='%23C88A2E' stroke-opacity='0.075' stroke-width='1.35'/%3E%3C/svg%3E");
+  background-repeat: no-repeat, repeat;
+  background-position: top center, top left;
+  background-size: 100% 620px, 1180px 344px;
+  background-attachment: scroll, fixed;
+  color: var(--ink-primary);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+/* Luminous Liwa Desert Sand-Dune Contour Texture (Dark Mode) */
+.dark body {
+  background-color: #141210;
+  background-image:
+    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(224, 164, 68, 0.08), transparent 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='420' viewBox='0 0 1440 420' fill='none'%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86 L1440 165 C 1200 220, 960 220, 720 165 C 480 110, 240 110, 0 165 Z' fill='%23E0A444' fill-opacity='0.036'/%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86' stroke='%23B8432A' stroke-opacity='0.09' stroke-width='1.4'/%3E%3Cpath d='M0 116 C 240 60, 480 60, 720 116 C 960 172, 1200 172, 1440 116' stroke='%23E0A444' stroke-opacity='0.075' stroke-width='1.1'/%3E%3Cpath d='M0 184 C 240 238, 480 238, 720 184 C 960 130, 1200 130, 1440 184' stroke='%23E0A444' stroke-opacity='0.085' stroke-width='1.5'/%3E%3Cpath d='M0 214 C 240 268, 480 268, 720 214 C 960 160, 1200 160, 1440 214' stroke='%23B8432A' stroke-opacity='0.07' stroke-width='1.1'/%3E%3Cpath d='M0 282 C 120 250, 240 250, 360 282 C 480 314, 600 314, 720 282 C 840 250, 960 250, 1080 282 C 1200 314, 1320 314, 1440 282' stroke='%23B8432A' stroke-opacity='0.075' stroke-width='1.2'/%3E%3Cpath d='M0 364 C 240 318, 480 318, 720 364 C 960 410, 1200 410, 1440 364' stroke='%23E0A444' stroke-opacity='0.085' stroke-width='1.35'/%3E%3C/svg%3E");
 }
 
 .tabular-nums {
@@ -31,27 +84,236 @@ body {
 }
 
 *:focus-visible {
-  outline: 2px solid var(--accent-terracotta);
+  outline: 2px solid var(--accent-gold);
   outline-offset: 2px;
+}
+
+/* Emblem-inspired Heritage Card Surface */
+.heritage-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  box-shadow:
+    0 2px 6px rgba(28, 25, 23, 0.05),
+    0 1px 2px rgba(28, 25, 23, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.dark .heritage-card {
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(224, 164, 68, 0.07);
+}
+
+/* ==========================================================================
+   Unified Emblem-Matched Button System (.mad-btn)
+   Inspired by the Emirati Dallah Wax-Seal Emblem:
+   Liwa Terracotta · Royal Saffron Gold Double-Hairline · Espresso Charcoal · WhatsApp Green
+   ========================================================================== */
+.mad-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  font-family: var(--font-jakarta), system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+  border-radius: 0.75rem;
+  cursor: pointer;
+  user-select: none;
+  text-decoration: none;
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    transform 120ms var(--ease-out),
+    opacity 150ms ease;
+}
+
+.mad-btn:active:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(0.5px) scale(0.99);
+}
+
+.mad-btn:disabled,
+.mad-btn[aria-disabled='true'] {
+  opacity: 0.52;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Primary: Liwa Terracotta with Royal Saffron Gold double-hairline accent */
+.mad-btn-primary {
+  background: linear-gradient(
+    180deg,
+    var(--accent-terracotta) 0%,
+    var(--accent-terracotta-deep) 100%
+  );
+  color: #FAF8F5;
+  border: 1px solid var(--accent-gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 248, 245, 0.2),
+    inset 0 1px 0 rgba(224, 164, 68, 0.35),
+    0 1px 3px rgba(28, 25, 23, 0.16);
+}
+
+.mad-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--accent-terracotta-hover) 0%,
+    var(--accent-terracotta-deep) 100%
+  );
+  border-color: #E0A444;
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 248, 245, 0.28),
+    0 3px 10px rgba(140, 45, 25, 0.24);
+  transform: translateY(-0.5px);
+}
+
+.dark .mad-btn-primary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 248, 245, 0.24),
+    0 3px 12px rgba(224, 164, 68, 0.2);
+}
+
+/* Secondary: Surface fill with refined saffron-gold double-hairline border */
+.mad-btn-secondary {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  box-shadow:
+    inset 0 0 0 1px var(--border-hairline),
+    0 1px 2px rgba(28, 25, 23, 0.05);
+}
+
+.mad-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-raised);
+  border-color: var(--accent-gold);
+  color: var(--ink-primary);
+  box-shadow:
+    inset 0 0 0 1px rgba(200, 138, 46, 0.34),
+    0 2px 6px rgba(28, 25, 23, 0.08);
+  transform: translateY(-0.5px);
+}
+
+.dark .mad-btn-secondary:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 1px rgba(224, 164, 68, 0.36),
+    0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* WhatsApp: Verified WhatsApp green with subtle saffron-gold hairline accent */
+.mad-btn-whatsapp {
+  background: linear-gradient(
+    180deg,
+    var(--status-ok) 0%,
+    var(--status-ok-deep) 100%
+  );
+  color: #FAF8F5;
+  border: 1px solid rgba(200, 138, 46, 0.72);
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 248, 245, 0.18),
+    0 1px 3px rgba(21, 128, 61, 0.22);
+}
+
+.mad-btn-whatsapp:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--status-ok-hover) 0%,
+    var(--status-ok-deep) 100%
+  );
+  border-color: var(--accent-gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(250, 248, 245, 0.26),
+    0 3px 10px rgba(21, 128, 61, 0.28);
+  transform: translateY(-0.5px);
+}
+
+.dark .mad-btn-whatsapp {
+  border-color: rgba(224, 164, 68, 0.75);
+}
+
+/* Ghost: Cohesive heritage pill/icon button for vendor tabs, stage filters, nav & theme toggle */
+.mad-btn-ghost {
+  background-color: transparent;
+  color: var(--ink-secondary);
+  border: 1px solid transparent;
+}
+
+.mad-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-raised);
+  border-color: var(--border-hairline);
+  color: var(--ink-primary);
+}
+
+.mad-btn-ghost[data-active='true'],
+.mad-btn-ghost[aria-selected='true'] {
+  background-color: var(--accent-gold-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-terracotta);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.dark .mad-btn-ghost[data-active='true'],
+.dark .mad-btn-ghost[aria-selected='true'] {
+  color: var(--accent-gold);
+}
+
+.heritage-pill-badge {
+  background-color: var(--accent-gold-soft);
+  border: 1px solid var(--border-hairline);
+  color: var(--accent-terracotta);
+}
+
+.dark .heritage-pill-badge {
+  color: var(--accent-gold);
+}
+
+@keyframes sealReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes archDraw {
+  from {
+    stroke-dashoffset: 320;
+    opacity: 0.25;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes ringPulse {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes cinematicRise {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-  }
-}
-
-@keyframes corridorSweep {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
   }
 }
 
@@ -77,13 +339,22 @@ body {
   }
 }
 
-.cinematic-rise {
-  animation: cinematicRise 380ms var(--ease-out) both;
+.seal-reveal {
+  animation: sealReveal 460ms var(--ease-out) both;
 }
 
-.corridor-sweep {
-  transform-origin: left center;
-  animation: corridorSweep 820ms var(--ease-out) both;
+.arch-draw {
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: archDraw 540ms var(--ease-out) forwards;
+}
+
+.ring-pulse {
+  animation: ringPulse 480ms var(--ease-out) both;
+}
+
+.cinematic-rise {
+  animation: cinematicRise 380ms var(--ease-out) both;
 }
 
 .message-enter {

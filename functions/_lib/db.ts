@@ -1,0 +1,430 @@
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+
+export interface PagesEnv {
+  DATABASE_URL?: string;
+  AUTH_SECRET?: string;
+  WHATSAPP_TOKEN?: string;
+  WHATSAPP_ACCESS_TOKEN?: string;
+  WHATSAPP_PHONE_NUMBER_ID?: string;
+  WHATSAPP_VERIFY_TOKEN?: string;
+}
+
+export interface PagesContext {
+  request: Request;
+  env: PagesEnv;
+}
+
+export type NeonClient = NeonQueryFunction<false, false>;
+export type DatabaseMode = 'neon_live' | 'demo_fallback';
+export type DataSourceTag = 'real' | 'test' | 'simulated';
+export type DbOrderStatus = 'new' | 'preparing' | 'runner_assigned' | 'delivered';
+export type UiOrderStage = 'PAID' | 'WHATSAPP_SENT' | 'VENDOR_READY' | 'DISPATCHED';
+
+export const CORS_HEADERS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+};
+
+/**
+ * Edge-safe Neon serverless SQL client factory.
+ * Returns `null` cleanly when DATABASE_URL is unset so every endpoint
+ * degrades gracefully to `demo_fallback` mode until configured in Cloudflare Pages.
+ */
+export function getDb(env?: PagesEnv | null): NeonClient | null {
+  const url = env?.DATABASE_URL?.trim();
+  if (!url) {
+    return null;
+  }
+  try {
+    return neon(url);
+  } catch {
+    return null;
+  }
+}
+
+export function getDatabaseMode(env?: PagesEnv | null): DatabaseMode {
+  return env?.DATABASE_URL?.trim() ? 'neon_live' : 'demo_fallback';
+}
+
+export function jsonResponse(
+  body: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+export function optionsResponse(methods = 'GET, POST, PATCH, OPTIONS'): Response {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      ...CORS_HEADERS,
+      'Access-Control-Allow-Methods': methods,
+    },
+  });
+}
+
+export function methodNotAllowed(allow = 'GET, POST, OPTIONS'): Response {
+  return jsonResponse(
+    { error: 'Method not allowed' },
+    405,
+    { Allow: allow, 'Access-Control-Allow-Methods': allow }
+  );
+}
+
+export function sanitizeText(input: unknown, maxLen = 500): string {
+  if (typeof input !== 'string') return '';
+  return input
+    .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function sanitizeIdentifier(
+  input: unknown,
+  fallback: string,
+  maxLen = 64
+): string {
+  const clean = sanitizeText(input, maxLen).replace(/[^A-Za-z0-9_.-]/g, '');
+  return clean.length > 0 ? clean : fallback;
+}
+
+export function normalizePhone(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  const digits = input.replace(/[^0-9]/g, '').slice(0, 15);
+  if (digits.length < 7) return '';
+  return `+${digits}`;
+}
+
+export function sanitizeDataSource(
+  input: unknown,
+  fallback: DataSourceTag = 'real'
+): DataSourceTag {
+  if (input === 'real' || input === 'test' || input === 'simulated') {
+    return input;
+  }
+  return fallback;
+}
+
+/**
+ * Exact 80/10/10 split calculation:
+ * 80% Family Artisan, 10% Local Youth Runner, 10% Platform Operations.
+ */
+export function calculateSplit(totalAed: number): {
+  familyShareAed: number;
+  runnerShareAed: number;
+  platformShareAed: number;
+} {
+  const roundedTotal = Math.round(totalAed);
+  const familyShareAed = Math.round(roundedTotal * 0.8);
+  const runnerShareAed = Math.round(roundedTotal * 0.1);
+  const platformShareAed = roundedTotal - familyShareAed - runnerShareAed;
+  return { familyShareAed, runnerShareAed, platformShareAed };
+}
+
+export function uiStageToDbStatus(stage?: unknown): DbOrderStatus {
+  switch (stage) {
+    case 'new':
+    case 'PAID':
+      return 'new';
+    case 'preparing':
+    case 'WHATSAPP_SENT':
+      return 'preparing';
+    case 'runner_assigned':
+    case 'VENDOR_READY':
+      return 'runner_assigned';
+    case 'delivered':
+    case 'DISPATCHED':
+      return 'delivered';
+    default:
+      return 'new';
+  }
+}
+
+export function dbStatusToUiStage(status?: unknown): UiOrderStage {
+  switch (status) {
+    case 'new':
+    case 'PAID':
+      return 'PAID';
+    case 'preparing':
+    case 'WHATSAPP_SENT':
+      return 'WHATSAPP_SENT';
+    case 'runner_assigned':
+    case 'VENDOR_READY':
+      return 'VENDOR_READY';
+    case 'delivered':
+    case 'DISPATCHED':
+      return 'DISPATCHED';
+    default:
+      return 'PAID';
+  }
+}
+
+export function parseJsonBody<T = Record<string, unknown>>(
+  raw: string
+): { ok: true; data: T; error?: undefined } | { ok: false; data?: undefined; error: string } {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Request body must be a JSON object' };
+    }
+    return { ok: true, data: parsed as T };
+  } catch {
+    return { ok: false, error: 'Invalid JSON payload' };
+  }
+}
+
+export interface DemoVendorRow {
+  id: string;
+  name: string;
+  arabic_name: string;
+  category: string;
+  location: string;
+  whatsapp_number: string;
+  jar_sku: string;
+  pass_prefix: string;
+  data_source: DataSourceTag;
+  created_at: string;
+}
+
+export interface DemoOrderRow {
+  id: string;
+  vendor_id: string;
+  customer_name: string;
+  customer_phone: string;
+  customer_city: string;
+  item_name: string;
+  total_aed: number;
+  family_share_aed: number;
+  runner_share_aed: number;
+  platform_share_aed: number;
+  status: DbOrderStatus;
+  runner_name: string;
+  data_source: DataSourceTag;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DemoPassRow {
+  id: string;
+  vendor_id: string;
+  pass_code: string;
+  holder_phone: string;
+  reorder_count: number;
+  data_source: DataSourceTag;
+  created_at: string;
+}
+
+const DEFAULT_DEMO_VENDORS: DemoVendorRow[] = [
+  {
+    id: 'umm-saeed',
+    name: "Umm Saeed's Liwa Kitchen",
+    arabic_name: 'مطبخ أم سعيد في ليوا',
+    category: 'Dukhoon & Khalas Dates',
+    location: "Mezaira'a",
+    whatsapp_number: '+971569366806',
+    jar_sku: 'LIF-B14-DUK',
+    pass_prefix: 'MAD-2026-0142',
+    data_source: 'simulated',
+    created_at: '2026-12-15T08:00:00.000Z',
+  },
+  {
+    id: 'um-rashid',
+    name: "Um Rashid's Sadu Loom",
+    arabic_name: 'نول أم راشد للسدو',
+    category: 'Al Sadu Crafts',
+    location: 'Madinat Zayed',
+    whatsapp_number: '+971569366806',
+    jar_sku: 'LIF-C07-SAD',
+    pass_prefix: 'MAD-2026-0098',
+    data_source: 'simulated',
+    created_at: '2026-12-15T08:00:00.000Z',
+  },
+  {
+    id: 'abu-hamdan',
+    name: 'Al Dhafra Desert Apiary',
+    arabic_name: 'منحل صحراء الظفرة',
+    category: 'Sidr Honey & Ghee',
+    location: 'Liwa Oasis',
+    whatsapp_number: '+971569366806',
+    jar_sku: 'LIF-A19-HNY',
+    pass_prefix: 'MAD-2026-0116',
+    data_source: 'simulated',
+    created_at: '2026-12-15T08:00:00.000Z',
+  },
+];
+
+const DEFAULT_DEMO_ORDERS: DemoOrderRow[] = [
+  {
+    id: 'ORD-8844',
+    vendor_id: 'umm-saeed',
+    customer_name: 'Sharjah Tourist',
+    customer_phone: '+971509981122',
+    customer_city: 'Sharjah',
+    item_name: 'Royal Liwa Dukhoon Refill (250g)',
+    total_aed: 200,
+    family_share_aed: 160,
+    runner_share_aed: 20,
+    platform_share_aed: 20,
+    status: 'new',
+    runner_name: 'Hamdan Al Dhaheri',
+    data_source: 'simulated',
+    created_at: '2026-12-15T16:14:00.000Z',
+    updated_at: '2026-12-15T16:14:00.000Z',
+  },
+  {
+    id: 'ORD-8843',
+    vendor_id: 'umm-saeed',
+    customer_name: 'Al Ain Guest',
+    customer_phone: '+971509981123',
+    customer_city: 'Al Ain',
+    item_name: 'Liwa Bezzer Spice & Ghee Duo',
+    total_aed: 150,
+    family_share_aed: 120,
+    runner_share_aed: 15,
+    platform_share_aed: 15,
+    status: 'preparing',
+    runner_name: 'Khaled Al Mazrouei',
+    data_source: 'simulated',
+    created_at: '2026-12-15T15:40:00.000Z',
+    updated_at: '2026-12-15T15:41:00.000Z',
+  },
+  {
+    id: 'ORD-8842',
+    vendor_id: 'umm-saeed',
+    customer_name: 'Jumeirah Family',
+    customer_phone: '+971509981124',
+    customer_city: 'Dubai (Jumeirah)',
+    item_name: '3kg Khalas Dates Gift Box',
+    total_aed: 180,
+    family_share_aed: 144,
+    runner_share_aed: 18,
+    platform_share_aed: 18,
+    status: 'runner_assigned',
+    runner_name: 'Rashid Al Mansoori',
+    data_source: 'simulated',
+    created_at: '2026-12-15T14:05:00.000Z',
+    updated_at: '2026-12-15T15:22:00.000Z',
+  },
+  {
+    id: 'ORD-8841',
+    vendor_id: 'umm-saeed',
+    customer_name: 'Saadiyat Collector',
+    customer_phone: '+971509981125',
+    customer_city: 'Abu Dhabi (Saadiyat)',
+    item_name: 'Royal Liwa Dukhoon + Sidr Honey',
+    total_aed: 250,
+    family_share_aed: 200,
+    runner_share_aed: 25,
+    platform_share_aed: 25,
+    status: 'delivered',
+    runner_name: 'Khaled Al Mazrouei',
+    data_source: 'simulated',
+    created_at: '2026-12-15T10:20:00.000Z',
+    updated_at: '2026-12-15T12:45:00.000Z',
+  },
+  {
+    id: 'ORD-8836',
+    vendor_id: 'um-rashid',
+    customer_name: 'Abu Dhabi Patron',
+    customer_phone: '+971509981126',
+    customer_city: 'Abu Dhabi',
+    item_name: 'Handwoven Al Sadu Table Runner (120cm)',
+    total_aed: 240,
+    family_share_aed: 192,
+    runner_share_aed: 24,
+    platform_share_aed: 24,
+    status: 'runner_assigned',
+    runner_name: 'Rashid Al Mansoori',
+    data_source: 'simulated',
+    created_at: '2026-12-15T15:15:00.000Z',
+    updated_at: '2026-12-15T16:02:00.000Z',
+  },
+  {
+    id: 'ORD-8835',
+    vendor_id: 'abu-hamdan',
+    customer_name: 'Dubai Visitor',
+    customer_phone: '+971509981127',
+    customer_city: 'Dubai',
+    item_name: 'Liwa Samr & Sidr Raw Honey Duo (500g)',
+    total_aed: 220,
+    family_share_aed: 176,
+    runner_share_aed: 22,
+    platform_share_aed: 22,
+    status: 'preparing',
+    runner_name: 'Khaled Al Mazrouei',
+    data_source: 'simulated',
+    created_at: '2026-12-15T15:08:00.000Z',
+    updated_at: '2026-12-15T15:09:00.000Z',
+  },
+];
+
+const DEFAULT_DEMO_PASSES: DemoPassRow[] = [
+  {
+    id: 'PASS-0142',
+    vendor_id: 'umm-saeed',
+    pass_code: 'MAD-2026-0142',
+    holder_phone: '+971509981122',
+    reorder_count: 3,
+    data_source: 'simulated',
+    created_at: '2026-12-15T09:00:00.000Z',
+  },
+  {
+    id: 'PASS-0098',
+    vendor_id: 'um-rashid',
+    pass_code: 'MAD-2026-0098',
+    holder_phone: '+971509981126',
+    reorder_count: 2,
+    data_source: 'simulated',
+    created_at: '2026-12-15T09:15:00.000Z',
+  },
+  {
+    id: 'PASS-0116',
+    vendor_id: 'abu-hamdan',
+    pass_code: 'MAD-2026-0116',
+    holder_phone: '+971509981127',
+    reorder_count: 1,
+    data_source: 'simulated',
+    created_at: '2026-12-15T09:30:00.000Z',
+  },
+];
+
+const globalDemoStore = globalThis as typeof globalThis & {
+  __madDemoVendors?: DemoVendorRow[];
+  __madDemoOrders?: DemoOrderRow[];
+  __madDemoPasses?: DemoPassRow[];
+};
+
+export function getDemoVendors(): DemoVendorRow[] {
+  if (!globalDemoStore.__madDemoVendors) {
+    globalDemoStore.__madDemoVendors = DEFAULT_DEMO_VENDORS.map((v) => ({ ...v }));
+  }
+  return globalDemoStore.__madDemoVendors;
+}
+
+export function getDemoOrders(): DemoOrderRow[] {
+  if (!globalDemoStore.__madDemoOrders) {
+    globalDemoStore.__madDemoOrders = DEFAULT_DEMO_ORDERS.map((o) => ({ ...o }));
+  }
+  return globalDemoStore.__madDemoOrders;
+}
+
+export function getDemoPasses(): DemoPassRow[] {
+  if (!globalDemoStore.__madDemoPasses) {
+    globalDemoStore.__madDemoPasses = DEFAULT_DEMO_PASSES.map((p) => ({ ...p }));
+  }
+  return globalDemoStore.__madDemoPasses;
+}

@@ -6,7 +6,6 @@ import {
   ORDER_STAGES,
   Order,
   OrderStage,
-  STAGE_LABELS,
   VendorProfile,
 } from '@/lib/types';
 import { StatusGlyph } from './StatusGlyph';
@@ -18,25 +17,26 @@ interface OrderInspectorDrawerProps {
   onAdvanceOrder: (orderId: string, nextStage: OrderStage) => void;
 }
 
+const FRIENDLY_STAGE_LABELS: Record<OrderStage, string> = {
+  PAID: 'Customer Paid (Apple Pay)',
+  WHATSAPP_SENT: 'Shop Alerted on WhatsApp',
+  VENDOR_READY: 'Packed & Ready for Runner',
+  DISPATCHED: 'Picked Up & Sent to Customer',
+};
+
 function getNextStageAction(
   stage: OrderStage
 ): { nextStage: OrderStage; label: string } | null {
-  if (stage === 'PAID') {
-    return {
-      nextStage: 'WHATSAPP_SENT',
-      label: 'Send Arabic WhatsApp ping',
-    };
-  }
-  if (stage === 'WHATSAPP_SENT') {
+  if (stage === 'PAID' || stage === 'WHATSAPP_SENT') {
     return {
       nextStage: 'VENDOR_READY',
-      label: 'Mark artisan [جاهز / Ready]',
+      label: 'Mark Ready for Pickup',
     };
   }
   if (stage === 'VENDOR_READY') {
     return {
       nextStage: 'DISPATCHED',
-      label: 'Verify runner pickup & QC',
+      label: 'Mark Picked Up by Runner',
     };
   }
   return null;
@@ -76,29 +76,29 @@ export function OrderInspectorDrawer({
         type="button"
         aria-label="Close order details"
         onClick={onClose}
-        className="fixed inset-0 bg-[#1f1b16]/35 transition-opacity duration-200"
+        className="fixed inset-0 bg-[#141210]/55 backdrop-blur-[2px] transition-opacity duration-200"
       />
 
-      <aside className="drawer-enter relative z-10 flex h-full w-full max-w-md flex-col border-l border-[#1f1b16]/10 bg-[#fdfbf7] shadow-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-[#1f1b16]/10 px-6 py-5">
+      <aside className="drawer-enter relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-5 sm:px-6">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusGlyph stage={order.stage} />
               <span
                 id="drawer-order-title"
-                className="font-mono text-sm font-medium text-[#1f1b16]"
+                className="font-mono text-sm font-semibold text-[var(--ink-primary)]"
               >
                 {order.id}
               </span>
-              <span className="rounded-md bg-[#efe9df] px-2 py-0.5 font-mono text-[11px] text-[#5e554a]">
+              <span className="heritage-pill-badge rounded-full px-2.5 py-0.5 text-xs font-medium">
                 {order.paymentMethod}
               </span>
             </div>
-            <p className="mt-1.5 text-base font-medium text-[#1f1b16]">
+            <p className="mt-2 font-serif text-lg font-semibold text-[var(--ink-primary)]">
               {order.items}
             </p>
-            <p className="mt-0.5 text-xs text-[#5e554a]">
-              {STAGE_LABELS[order.stage]}
+            <p className="mt-0.5 text-sm text-[var(--ink-secondary)]">
+              {FRIENDLY_STAGE_LABELS[order.stage]}
             </p>
           </div>
 
@@ -106,73 +106,122 @@ export function OrderInspectorDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close panel"
-            className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-[#1f1b16]/10 bg-[#fdfbf7] text-[#5e554a] transition-colors duration-150 hover:bg-[#efe9df] hover:text-[#1f1b16]"
+            className="mad-btn mad-btn-secondary h-11 w-11 shrink-0 rounded-full p-0"
           >
-            <X className="h-4 w-4" strokeWidth={1.5} />
+            <X className="h-5 w-5" strokeWidth={1.85} />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
-          <div className="rounded-xl border border-[#1f1b16]/10 bg-[#f7f4ee] p-4">
-            <p className="text-xs font-medium text-[#5e554a]">
-              Homestead to buyer route
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
+          {/* Delivery Route */}
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4">
+            <p className="text-sm font-semibold text-[#8C2D19] dark:text-[#E0A444]">
+              Delivery Route
             </p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-medium text-[#1f1b16]">
-              <span className="inline-flex items-center gap-1 rounded-md bg-[#fdfbf7] px-2 py-1 border border-[#1f1b16]/10">
-                <MapPin className="h-3.5 w-3.5 text-[#7c2d12]" strokeWidth={1.5} />
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--ink-primary)]">
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5">
+                <MapPin
+                  className="h-4 w-4 text-[#8C2D19] dark:text-[#E0A444]"
+                  strokeWidth={1.85}
+                />
                 {vendor.location}
               </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#7b7266]" strokeWidth={1.5} />
-              <span className="rounded-md bg-[#fdfbf7] px-2 py-1 border border-[#1f1b16]/10">
-                Liwa Courier Hub
-              </span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#7b7266]" strokeWidth={1.5} />
-              <span className="rounded-md bg-[#fdfbf7] px-2 py-1 border border-[#1f1b16]/10">
+              <ArrowRight
+                className="h-4 w-4 text-[var(--ink-muted)]"
+                strokeWidth={1.85}
+              />
+              <span className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5">
                 {order.touristCity}
               </span>
             </div>
-            <div className="mt-3 flex items-center gap-2 text-xs text-[#5e554a]">
-              <User className="h-3.5 w-3.5 text-[#5e554a]" strokeWidth={1.5} />
+            <div className="mt-3 flex items-center gap-2 text-sm text-[var(--ink-secondary)]">
+              <User className="h-4 w-4" strokeWidth={1.85} />
               <span>
-                Youth runner: <strong className="font-medium text-[#1f1b16]">{order.runnerName}</strong> ({order.runnerArea})
+                Youth Runner:{' '}
+                <strong className="font-semibold text-[var(--ink-primary)]">
+                  {order.runnerName}
+                </strong>{' '}
+                ({order.runnerArea})
               </span>
             </div>
           </div>
 
+          {/* Payout Split */}
           <div>
-            <p className="text-xs font-medium text-[#5e554a]">
-              4-stage lifecycle
+            <p className="text-base font-semibold text-[var(--ink-primary)]">
+              80 / 10 / 10 Payout Split
             </p>
-            <ol className="mt-3 space-y-3">
+            <div className="mt-3 divide-y divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm">
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-[var(--ink-secondary)]">Order Total</span>
+                <span className="font-mono text-base font-semibold text-[var(--ink-primary)] tabular-nums">
+                  AED {order.totalAed}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="font-semibold text-[#8C2D19] dark:text-[#E0A444]">
+                  Family Share (80%)
+                </span>
+                <span className="font-mono text-base font-semibold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
+                  AED {order.familyShareAed}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-[var(--ink-secondary)]">
+                  Youth Runner (10%)
+                </span>
+                <span className="font-mono text-base font-medium text-[var(--ink-primary)] tabular-nums">
+                  AED {order.runnerShareAed}
+                </span>
+              </div>
+              <div className="flex items-center justify-between px-4 py-3">
+                <span className="text-[var(--ink-secondary)]">
+                  Platform (10%)
+                </span>
+                <span className="font-mono text-base text-[var(--ink-muted)] tabular-nums">
+                  AED {order.platformShareAed}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Order Steps */}
+          <div>
+            <p className="text-base font-semibold text-[var(--ink-primary)]">
+              Order Progress
+            </p>
+            <ol className="mt-3 space-y-2.5">
               {ORDER_STAGES.map((stageKey, idx) => {
                 const done = idx <= currentIdx;
                 const active = idx === currentIdx;
                 return (
                   <li
                     key={stageKey}
-                    className={`flex items-start gap-3 rounded-[10px] border px-3.5 py-2.5 ${
+                    className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${
                       active
-                        ? 'border-[#7c2d12]/30 bg-[#efe9df]/70'
-                        : 'border-[#1f1b16]/10 bg-[#fdfbf7]'
+                        ? 'border-[#C88A2E] bg-[var(--bg-raised)] dark:border-[#E0A444]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
                     }`}
                   >
-                    <div className="mt-0.5">
+                    <div className="mt-1">
                       <StatusGlyph stage={stageKey} />
                     </div>
                     <div className="min-w-0 flex-1">
                       <p
-                        className={`text-xs font-medium ${
-                          done ? 'text-[#1f1b16]' : 'text-[#7b7266]'
+                        className={`text-sm font-medium ${
+                          done
+                            ? 'text-[var(--ink-primary)]'
+                            : 'text-[var(--ink-muted)]'
                         }`}
                       >
-                        {STAGE_LABELS[stageKey]}
+                        {FRIENDLY_STAGE_LABELS[stageKey]}
                       </p>
-                      <p className="mt-0.5 font-mono text-[11px] text-[#7b7266]">
+                      <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
                         {active
-                          ? `Current · updated ${order.updatedAt}`
+                          ? `Now · ${order.updatedAt}`
                           : done
-                          ? 'Completed'
-                          : 'Pending'}
+                          ? 'Done'
+                          : 'Next'}
                       </p>
                     </div>
                   </li>
@@ -181,65 +230,28 @@ export function OrderInspectorDrawer({
             </ol>
           </div>
 
-          <div>
-            <p className="text-xs font-medium text-[#5e554a]">
-              80 / 10 / 10 settlement split
-            </p>
-            <div className="mt-2.5 divide-y divide-[#1f1b16]/10 rounded-xl border border-[#1f1b16]/10 bg-[#fdfbf7] text-xs">
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <span className="text-[#5e554a]">Order total ({order.paymentMethod})</span>
-                <span className="font-mono font-medium text-[#1f1b16] tabular-nums">
-                  AED {order.totalAed}
-                </span>
-              </div>
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <span className="font-medium text-[#7c2d12]">
-                  80% Productive family payout
-                </span>
-                <span className="font-mono font-medium text-[#7c2d12] tabular-nums">
-                  AED {order.familyShareAed}
-                </span>
-              </div>
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <span className="text-[#5e554a]">10% Youth runner pickup</span>
-                <span className="font-mono font-medium text-[#1f1b16] tabular-nums">
-                  AED {order.runnerShareAed}
-                </span>
-              </div>
-              <div className="flex items-center justify-between px-4 py-2.5">
-                <span className="text-[#5e554a]">10% Payment &amp; API ops</span>
-                <span className="font-mono text-[#5e554a] tabular-nums">
-                  AED {order.platformShareAed}
-                </span>
-              </div>
-            </div>
-          </div>
-
           {order.qcPhotoLabel && (
-            <div className="rounded-xl border border-[#15803d]/25 bg-[#f0fdf4] px-4 py-3 text-xs text-[#166534]">
-              <div className="flex items-center gap-2 font-medium">
-                <Camera className="h-4 w-4 shrink-0" strokeWidth={1.5} />
-                <span>Runner packaging QC photo attached</span>
+            <div className="rounded-2xl border border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] px-4 py-3.5 text-sm text-[#15803D] dark:text-[#22C55E]">
+              <div className="flex items-center gap-2 font-semibold">
+                <Camera className="h-4 w-4 shrink-0" strokeWidth={1.85} />
+                <span>Runner pickup photo confirmed</span>
               </div>
-              <p className="mt-1 font-mono text-[11px] text-[#15803d]">
-                {order.qcPhotoLabel}
-              </p>
             </div>
           )}
         </div>
 
-        <div className="border-t border-[#1f1b16]/10 px-6 py-4">
+        <div className="border-t border-[var(--border-hairline)] px-5 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:px-6">
           {nextAction ? (
             <button
               type="button"
               onClick={() => onAdvanceOrder(order.id, nextAction.nextStage)}
-              className="w-full rounded-[10px] bg-[#7c2d12] px-4 py-2.5 text-xs font-medium text-[#fdfbf7] transition-colors duration-150 hover:bg-[#63230e]"
+              className="mad-btn mad-btn-primary min-h-[54px] w-full rounded-2xl px-5 text-base"
             >
               {nextAction.label}
             </button>
           ) : (
-            <p className="text-center font-mono text-xs text-[#15803d]">
-              Settled and dispatched to courier hub
+            <p className="text-center text-sm font-semibold text-[#15803D] dark:text-[#22C55E]">
+              Order completed and paid out
             </p>
           )}
         </div>

@@ -1,0 +1,371 @@
+import {
+  calculateSplit,
+  dbStatusToUiStage,
+  getDb,
+  getDemoOrders,
+  jsonResponse,
+  methodNotAllowed,
+  normalizePhone,
+  optionsResponse,
+  parseJsonBody,
+  sanitizeDataSource,
+  sanitizeIdentifier,
+  sanitizeText,
+  uiStageToDbStatus,
+  type DbOrderStatus,
+  type DemoOrderRow,
+  type PagesContext,
+} from '../_lib/db';
+
+interface CreateOrderPayload {
+  id?: string;
+  vendorId?: string;
+  vendor_id?: string;
+  customerName?: string;
+  customer_name?: string;
+  customerPhone?: string;
+  customer_phone?: string;
+  customerCity?: string;
+  customer_city?: string;
+  touristCity?: string;
+  itemName?: string;
+  item_name?: string;
+  items?: string;
+  totalAed?: number;
+  total_aed?: number;
+  status?: string;
+  stage?: string;
+  runnerName?: string;
+  runner_name?: string;
+  dataSource?: string;
+  data_source?: string;
+}
+
+interface PatchOrderPayload {
+  id?: string;
+  orderId?: string;
+  status?: string;
+  stage?: string;
+  runnerName?: string;
+  runner_name?: string;
+}
+
+function serializeOrder(row: DemoOrderRow) {
+  return {
+    ...row,
+    vendorId: row.vendor_id,
+    customerName: row.customer_name,
+    customerPhone: row.customer_phone,
+    touristCity: row.customer_city,
+    items: row.item_name,
+    totalAed: Number(row.total_aed),
+    familyShareAed: Number(row.family_share_aed),
+    runnerShareAed: Number(row.runner_share_aed),
+    platformShareAed: Number(row.platform_share_aed),
+    runnerName: row.runner_name,
+    stage: dbStatusToUiStage(row.status),
+    dataSource: row.data_source,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export async function onRequestOptions(): Promise<Response> {
+  return optionsResponse('GET, POST, PATCH, OPTIONS');
+}
+
+export async function onRequestGet(context: PagesContext): Promise<Response> {
+  try {
+    const url = new URL(context.request.url);
+    const vendorId = url.searchParams.get('vendorId')?.trim() || '';
+    const dataSource = url.searchParams.get('dataSource')?.trim() || '';
+    const sql = getDb(context.env);
+
+    if (sql) {
+      let rows: DemoOrderRow[];
+      const hasValidSource =
+        dataSource === 'real' ||
+        dataSource === 'test' ||
+        dataSource === 'simulated';
+
+      if (vendorId && hasValidSource) {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          WHERE vendor_id = ${vendorId} AND data_source = ${dataSource}
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
+      } else if (vendorId) {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          WHERE vendor_id = ${vendorId}
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
+      } else if (hasValidSource) {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          WHERE data_source = ${dataSource}
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
+      } else {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
+      }
+
+      return jsonResponse({
+        ok: true,
+        database: 'neon_live',
+        orders: rows.map(serializeOrder),
+      });
+    }
+
+    let demoOrders = getDemoOrders();
+    if (vendorId) {
+      demoOrders = demoOrders.filter((o) => o.vendor_id === vendorId);
+    }
+    if (
+      dataSource === 'real' ||
+      dataSource === 'test' ||
+      dataSource === 'simulated'
+    ) {
+      demoOrders = demoOrders.filter((o) => o.data_source === dataSource);
+    }
+
+    return jsonResponse({
+      ok: true,
+      database: 'demo_fallback',
+      orders: demoOrders.map(serializeOrder),
+    });
+  } catch {
+    return jsonResponse({ error: 'Failed to load orders' }, 500);
+  }
+}
+
+export async function onRequestPost(context: PagesContext): Promise<Response> {
+  try {
+    const raw = await context.request.text();
+    const parsed = parseJsonBody<CreateOrderPayload>(raw);
+    if (!parsed.ok) {
+      return jsonResponse({ error: parsed.error }, 400);
+    }
+
+    const body = parsed.data;
+    const vendorId = sanitizeIdentifier(
+      body.vendorId ?? body.vendor_id,
+      'umm-saeed',
+      48
+    );
+    const itemName = sanitizeText(
+      body.itemName ?? body.item_name ?? body.items,
+      160
+    );
+    const rawTotal = Number(body.totalAed ?? body.total_aed);
+
+    if (!itemName) {
+      return jsonResponse({ error: 'Item name is required.' }, 400);
+    }
+    if (!Number.isFinite(rawTotal) || rawTotal < 1 || rawTotal > 50_000) {
+      return jsonResponse(
+        { error: 'totalAed must be a number between 1 and 50000.' },
+        400
+      );
+    }
+
+    const totalAed = Math.round(rawTotal);
+    // Server-side 80/10/10 split computation (never trust client splits)
+    const { familyShareAed, runnerShareAed, platformShareAed } =
+      calculateSplit(totalAed);
+
+    const id = sanitizeIdentifier(
+      body.id,
+      `ORD-${Math.floor(8900 + Math.random() * 9000)}`,
+      32
+    );
+    const customerName =
+      sanitizeText(body.customerName ?? body.customer_name, 80) ||
+      'Festival Guest';
+    const customerPhone = normalizePhone(
+      body.customerPhone ?? body.customer_phone
+    );
+    const customerCity =
+      sanitizeText(
+        body.customerCity ?? body.customer_city ?? body.touristCity,
+        60
+      ) || 'Dubai';
+    const status: DbOrderStatus = uiStageToDbStatus(body.status ?? body.stage);
+    const runnerName =
+      sanitizeText(body.runnerName ?? body.runner_name, 80) ||
+      'Khaled Al Mazrouei';
+    const dataSource = sanitizeDataSource(
+      body.dataSource ?? body.data_source,
+      'real'
+    );
+
+    const sql = getDb(context.env);
+    if (sql) {
+      const inserted = (await sql`
+        INSERT INTO orders (
+          id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+          total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+          status, runner_name, data_source
+        )
+        VALUES (
+          ${id}, ${vendorId}, ${customerName}, ${customerPhone}, ${customerCity}, ${itemName},
+          ${totalAed}, ${familyShareAed}, ${runnerShareAed}, ${platformShareAed},
+          ${status}, ${runnerName}, ${dataSource}
+        )
+        ON CONFLICT (id) DO UPDATE SET
+          status = EXCLUDED.status,
+          runner_name = EXCLUDED.runner_name,
+          updated_at = NOW()
+        RETURNING id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                  total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                  status, runner_name, data_source, created_at, updated_at
+      `) as DemoOrderRow[];
+
+      return jsonResponse(
+        {
+          ok: true,
+          database: 'neon_live',
+          order: serializeOrder(inserted[0]),
+        },
+        201
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const record: DemoOrderRow = {
+      id,
+      vendor_id: vendorId,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      customer_city: customerCity,
+      item_name: itemName,
+      total_aed: totalAed,
+      family_share_aed: familyShareAed,
+      runner_share_aed: runnerShareAed,
+      platform_share_aed: platformShareAed,
+      status,
+      runner_name: runnerName,
+      data_source: dataSource,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    const demoOrders = getDemoOrders();
+    const existingIdx = demoOrders.findIndex((o) => o.id === id);
+    if (existingIdx >= 0) {
+      demoOrders[existingIdx] = record;
+    } else {
+      demoOrders.unshift(record);
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        database: 'demo_fallback',
+        order: serializeOrder(record),
+      },
+      201
+    );
+  } catch {
+    return jsonResponse({ error: 'Failed to create order' }, 500);
+  }
+}
+
+export async function onRequestPatch(context: PagesContext): Promise<Response> {
+  try {
+    const raw = await context.request.text();
+    const parsed = parseJsonBody<PatchOrderPayload>(raw);
+    if (!parsed.ok) {
+      return jsonResponse({ error: parsed.error }, 400);
+    }
+
+    const body = parsed.data;
+    const id = sanitizeIdentifier(body.id ?? body.orderId, '', 32);
+    if (!id) {
+      return jsonResponse({ error: 'Order id is required.' }, 400);
+    }
+
+    const hasStatus = body.status !== undefined || body.stage !== undefined;
+    const nextStatus = hasStatus
+      ? uiStageToDbStatus(body.status ?? body.stage)
+      : null;
+    const rawRunner = body.runnerName ?? body.runner_name;
+    const nextRunner =
+      typeof rawRunner === 'string' && rawRunner.trim().length > 0
+        ? sanitizeText(rawRunner, 80)
+        : null;
+
+    if (!nextStatus && !nextRunner) {
+      return jsonResponse(
+        { error: 'Provide status/stage or runnerName to update.' },
+        400
+      );
+    }
+
+    const sql = getDb(context.env);
+    if (sql) {
+      const updated = (await sql`
+        UPDATE orders
+        SET
+          status = COALESCE(${nextStatus}, status),
+          runner_name = COALESCE(${nextRunner}, runner_name),
+          updated_at = NOW()
+        WHERE id = ${id}
+        RETURNING id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                  total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                  status, runner_name, data_source, created_at, updated_at
+      `) as DemoOrderRow[];
+
+      if (updated.length === 0) {
+        return jsonResponse({ error: 'Order not found.' }, 404);
+      }
+
+      return jsonResponse({
+        ok: true,
+        database: 'neon_live',
+        order: serializeOrder(updated[0]),
+      });
+    }
+
+    const demoOrders = getDemoOrders();
+    const target = demoOrders.find((o) => o.id === id);
+    if (!target) {
+      return jsonResponse({ error: 'Order not found.' }, 404);
+    }
+
+    if (nextStatus) target.status = nextStatus;
+    if (nextRunner) target.runner_name = nextRunner;
+    target.updated_at = new Date().toISOString();
+
+    return jsonResponse({
+      ok: true,
+      database: 'demo_fallback',
+      order: serializeOrder(target),
+    });
+  } catch {
+    return jsonResponse({ error: 'Failed to update order' }, 500);
+  }
+}
+
+export async function onRequest(): Promise<Response> {
+  return methodNotAllowed('GET, POST, PATCH, OPTIONS');
+}

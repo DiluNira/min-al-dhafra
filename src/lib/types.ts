@@ -21,6 +21,15 @@ export const STAGE_SHORT_LABELS: Record<OrderStage, string> = {
   DISPATCHED: 'Dispatched',
 };
 
+export interface AuthUser {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  role: 'admin' | 'vendor' | 'runner';
+  vendorId: string | null;
+}
+
 export interface Order {
   id: string;
   vendorId: string;

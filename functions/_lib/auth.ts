@@ -1,0 +1,323 @@
+import type { PagesEnv } from './db';
+
+export type UserRole = 'admin' | 'vendor' | 'runner';
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  role: UserRole;
+  vendorId: string | null;
+}
+
+export interface SessionPayload extends SessionUser {
+  iat: number;
+  exp: number;
+}
+
+export interface DemoUserRecord {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  password_hash: string;
+  role: UserRole;
+  vendor_id: string | null;
+  created_at: string;
+}
+
+export const SESSION_COOKIE_NAME = 'mad_session';
+const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const PBKDF2_ITERATIONS = 100_000;
+const DEFAULT_DEV_AUTH_SECRET = 'min-al-dhafra-edge-session-secret-2026';
+
+// Pre-hashed default admin PIN "4040" (pbkdf2_sha256, 100000 iterations)
+export const DEFAULT_ADMIN_PASSWORD_HASH =
+  'pbkdf2_sha256$100000$7a9f3e12c8b44019d2e6f5a18c3b7d90$88dac621afa7af824bc50438b691ab23667537555cb671e9b6c813b84c69975b';
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+function bytesToHex(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+function hexToBytes(hex: string): Uint8Array<ArrayBuffer> | null {
+  if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) {
+    return null;
+  }
+  const out = new Uint8Array(new ArrayBuffer(hex.length / 2));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function base64UrlEncode(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> | null {
+  try {
+    const padded = str.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(padded + '='.repeat(padLen));
+    const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+function getAuthSecret(env?: PagesEnv | null): string {
+  const configured = env?.AUTH_SECRET?.trim();
+  return configured && configured.length >= 16
+    ? configured
+    : DEFAULT_DEV_AUTH_SECRET;
+}
+
+/**
+ * Pure Web Crypto PBKDF2-SHA256 salted password / PIN hashing.
+ * Format: pbkdf2_sha256$<iterations>$<saltHex>$<derivedHex>
+ */
+export async function hashPassword(secret: string): Promise<string> {
+  const salt = new Uint8Array(new ArrayBuffer(16));
+  crypto.getRandomValues(salt);
+
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+    },
+    keyMaterial,
+    256
+  );
+
+  return `pbkdf2_sha256$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(
+    new Uint8Array(derivedBits)
+  )}`;
+}
+
+/**
+ * Constant-time verification of a password or 4-digit PIN against a stored PBKDF2 hash.
+ */
+export async function verifyPassword(
+  secret: string,
+  storedHash: string
+): Promise<boolean> {
+  const parts = storedHash.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2_sha256') {
+    return false;
+  }
+
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 100_000) {
+    return false;
+  }
+
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  if (!salt || !expected) {
+    return false;
+  }
+
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+
+  const derivedBits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt,
+      iterations,
+    },
+    keyMaterial,
+    expected.length * 8
+  );
+
+  return timingSafeEqual(new Uint8Array(derivedBits), expected);
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+export async function signSessionToken(
+  user: SessionUser,
+  env?: PagesEnv | null
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const payload: SessionPayload = {
+    ...user,
+    iat: now,
+    exp: now + SESSION_TTL_SECONDS,
+  };
+
+  const payloadB64 = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
+  const key = await importHmacKey(getAuthSecret(env));
+  const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
+  const sigB64 = base64UrlEncode(new Uint8Array(sig));
+
+  return `${payloadB64}.${sigB64}`;
+}
+
+export async function verifySessionToken(
+  token: string,
+  env?: PagesEnv | null
+): Promise<SessionPayload | null> {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+
+  const [payloadB64, sigB64] = parts;
+  const sigBytes = base64UrlDecode(sigB64);
+  const payloadBytes = base64UrlDecode(payloadB64);
+  if (!sigBytes || !payloadBytes) return null;
+
+  const key = await importHmacKey(getAuthSecret(env));
+  const expectedSig = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64))
+  );
+
+  if (!timingSafeEqual(sigBytes, expectedSig)) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(decoder.decode(payloadBytes)) as SessionPayload;
+    if (
+      !parsed ||
+      typeof parsed.id !== 'string' ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Math.floor(Date.now() / 1000)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function extractCookie(request: Request, name: string): string | null {
+  const cookieHeader = request.headers.get('cookie');
+  if (!cookieHeader) return null;
+
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const key = pair.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(pair.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+export async function getSessionFromRequest(
+  request: Request,
+  env?: PagesEnv | null
+): Promise<SessionPayload | null> {
+  const token = extractCookie(request, SESSION_COOKIE_NAME);
+  if (!token) return null;
+  return verifySessionToken(token, env);
+}
+
+export function buildSessionCookieHeader(
+  token: string,
+  request?: Request
+): string {
+  const isHttps = request?.url?.startsWith('https://') ?? false;
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${SESSION_TTL_SECONDS}`,
+  ];
+  if (isHttps) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+export function buildClearSessionCookieHeader(request?: Request): string {
+  const isHttps = request?.url?.startsWith('https://') ?? false;
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (isHttps) {
+    parts.push('Secure');
+  }
+  return parts.join('; ');
+}
+
+const DEFAULT_DEMO_USERS: DemoUserRecord[] = [
+  {
+    id: 'usr-admin-dhafra',
+    name: 'Al Dhafra Ops Admin',
+    phone: '+971569366806',
+    email: 'admin@minaldhafra.ae',
+    password_hash: DEFAULT_ADMIN_PASSWORD_HASH,
+    role: 'admin',
+    vendor_id: 'umm-saeed',
+    created_at: '2026-12-15T08:00:00.000Z',
+  },
+];
+
+const globalDemoAuth = globalThis as typeof globalThis & {
+  __madDemoUsers?: DemoUserRecord[];
+};
+
+export function getDemoUsers(): DemoUserRecord[] {
+  if (!globalDemoAuth.__madDemoUsers) {
+    globalDemoAuth.__madDemoUsers = DEFAULT_DEMO_USERS.map((u) => ({ ...u }));
+  }
+  return globalDemoAuth.__madDemoUsers;
+}

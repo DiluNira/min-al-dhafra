@@ -1,22 +1,17 @@
 export interface BrandAssetsConfig {
-  /** Path under /public (e.g. '/brand/logo-primary.svg') when provided */
-  primaryLogoSrc: string | null;
-  /** Compact mark for jar stickers (e.g. '/brand/mark.svg') */
-  markLogoSrc: string | null;
-  /** Light/inverted mark for dark Apple Wallet pass & intro curtain */
-  lightLogoSrc: string | null;
+  /** Finalized Light Mode Dallah & Arabian arch wax-seal PNG */
+  lightModeLogoSrc: string;
+  /** Finalized Dark Mode Dallah & Arabian arch wax-seal PNG */
+  darkModeLogoSrc: string;
   wordmarkEn: string;
   wordmarkAr: string;
+  tagline: string;
 }
 
-/**
- * Drop your logo files into `public/brand/` and set the paths below
- * to replace the default geometric Al Dhafra oasis seal across the app.
- */
 export const BRAND_ASSETS: BrandAssetsConfig = {
-  primaryLogoSrc: null,
-  markLogoSrc: null,
-  lightLogoSrc: null,
+  lightModeLogoSrc: '/logos/min-al-dhafra-logo-light.png',
+  darkModeLogoSrc: '/logos/min-al-dhafra-logo-dark.png',
   wordmarkEn: 'Min Al Dhafra',
   wordmarkAr: 'من الظفرة',
+  tagline: 'Al Dhafra Provenance & Post-Festival Commerce',
 };
