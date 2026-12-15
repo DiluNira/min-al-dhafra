@@ -32,6 +32,7 @@ export function CinematicLoader() {
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone');
 
   const [name, setName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
@@ -41,6 +42,8 @@ export function CinematicLoader() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const [requestMode, setRequestMode] = useState(false);
 
   const bypassLoginWall =
     pathname.startsWith('/pass') || pathname.startsWith('/login');
@@ -101,9 +104,38 @@ export function CinematicLoader() {
   async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+    setInfoMsg(null);
     setSubmitting(true);
 
     try {
+      if (authMode === 'register' && requestMode) {
+        const reqRes = await fetch('/api/auth/request-invite', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: name.trim(),
+            email: email.trim(),
+            phone: phone.trim(),
+            role,
+          }),
+        });
+        const reqData = (await reqRes.json().catch(() => ({}))) as {
+          ok?: boolean;
+          message?: string;
+          error?: string;
+        };
+        if (!reqRes.ok || !reqData.ok) {
+          setErrorMsg(reqData.error ?? 'Unable to submit invite request.');
+          setSubmitting(false);
+          return;
+        }
+        setInfoMsg(
+          reqData.message ??
+            'Thank you for registering — we will send your invite code after inspection.'
+        );
+        setSubmitting(false);
+        return;
+      }
       const endpoint =
         authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
 
@@ -116,6 +148,7 @@ export function CinematicLoader() {
         payload.name = name.trim() || 'Al Dhafra Partner';
         payload.role = role;
         payload.vendorId = vendorId;
+        payload.inviteCode = inviteCode.trim();
       }
 
       const res = await fetch(endpoint, {
@@ -355,6 +388,64 @@ export function CinematicLoader() {
                 </>
               )}
 
+              {authMode === 'register' && !requestMode && (
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label
+                      htmlFor="loader-mad-invite-code"
+                      className="block text-xs font-medium text-[var(--ink-secondary)]"
+                    >
+                      Invite Code
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRequestMode(true);
+                        setCredentialMode('email');
+                        setErrorMsg(null);
+                        setInfoMsg(null);
+                      }}
+                      className="text-xs font-medium text-[#C88A2E] hover:underline"
+                    >
+                      Need an invite code?
+                    </button>
+                  </div>
+                  <input
+                    id="loader-mad-invite-code"
+                    type="text"
+                    required
+                    autoComplete="off"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="Enter pilot invite code"
+                    className="min-h-[48px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {authMode === 'register' && requestMode && (
+                <div className="rounded-xl border border-[#C88A2E]/35 bg-[#C88A2E]/10 p-3 text-xs text-[var(--ink-secondary)] flex items-center justify-between gap-2">
+                  <span>Submit your name &amp; email to request an invite code.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRequestMode(false);
+                      setErrorMsg(null);
+                      setInfoMsg(null);
+                    }}
+                    className="shrink-0 font-semibold text-[#C88A2E] hover:underline"
+                  >
+                    Have a code?
+                  </button>
+                </div>
+              )}
+
+              {infoMsg && (
+                <div className="rounded-xl border border-emerald-600/35 bg-emerald-500/10 p-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                  {infoMsg}
+                </div>
+              )}
+
               {authMode === 'register' && (
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -423,6 +514,24 @@ export function CinematicLoader() {
                 <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
               </button>
             </form>
+
+            <div className="mt-4 border-t border-[var(--border-subtle)] pt-3.5 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.sessionStorage.setItem('mad_judge_preview', '1');
+                  }
+                  setPhase('exiting'); window.setTimeout(() => setPhase('hidden'), 260);
+                }}
+                className="w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[var(--ink-primary)] hover:border-[#C88A2E] transition-colors"
+              >
+                Judges &amp; Evaluators — Inspect App (Read-Only)
+              </button>
+              <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                Browse all data freely. Sign in is required to populate or edit records.
+              </p>
+            </div>
           </section>
         </div>
       ) : (

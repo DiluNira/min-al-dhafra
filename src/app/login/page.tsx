@@ -28,6 +28,7 @@ export default function LoginPage() {
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone');
 
   const [name, setName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
@@ -58,6 +59,7 @@ export default function LoginPage() {
         payload.name = name.trim() || 'Al Dhafra Artisan';
         payload.role = role;
         payload.vendorId = vendorId;
+        payload.inviteCode = inviteCode.trim();
       }
 
       const res = await fetch(endpoint, {
@@ -340,6 +342,27 @@ export default function LoginPage() {
                 </div>
               </>
             )}
+
+              {authMode === 'register' && (
+                <div>
+                  <label
+                    htmlFor="mad-auth-invite-code"
+                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
+                  >
+                    Invite Code
+                  </label>
+                  <input
+                    id="mad-auth-invite-code"
+                    type="text"
+                    required
+                    autoComplete="off"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="Enter pilot invite code"
+                    className="min-h-[48px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
+                  />
+                </div>
+              )}
 
             {authMode === 'register' && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

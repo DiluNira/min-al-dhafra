@@ -910,6 +910,39 @@ async function main() {
     });
 
     await runTest('6. Full-Stack API', 'POST /api/auth/register -> 201 + duplicate 409', async () => {
+      const blockedRes = await cfAuthRegister.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Runner Khaled',
+            phone: '+971507741209',
+            pin: '2026',
+            role: 'runner',
+          }),
+        }),
+        env: { INVITE_CODE: 'TEST-INVITE-404' },
+      });
+      assert.equal(blockedRes.status, 403);
+
+      const adminEscalationRes = await cfAuthRegister.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Escalation Test',
+            phone: '+971507741299',
+            pin: '2026',
+            role: 'admin',
+            inviteCode: 'TEST-INVITE-404',
+          }),
+        }),
+        env: { INVITE_CODE: 'TEST-INVITE-404' },
+      });
+      assert.equal(adminEscalationRes.status, 201);
+      const escData = await adminEscalationRes.json();
+      assert.equal(escData.user.role, 'vendor');
+
       const regRes = await cfAuthRegister.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
           method: 'POST',
@@ -920,9 +953,10 @@ async function main() {
             pin: '2026',
             role: 'runner',
             vendorId: 'umm-saeed',
+            inviteCode: 'TEST-INVITE-404',
           }),
         }),
-        env: {},
+        env: { INVITE_CODE: 'TEST-INVITE-404' },
       });
       assert.equal(regRes.status, 201);
       const regData = await regRes.json();
@@ -938,9 +972,10 @@ async function main() {
             name: 'Runner Khaled Dup',
             phone: '+971507741209',
             pin: '2026',
+            inviteCode: 'TEST-INVITE-404',
           }),
         }),
-        env: {},
+        env: { INVITE_CODE: 'TEST-INVITE-404' },
       });
       assert.equal(dupRes.status, 409);
     });

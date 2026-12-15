@@ -3,6 +3,9 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 export interface PagesEnv {
   DATABASE_URL?: string;
   AUTH_SECRET?: string;
+  INVITE_CODE?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
   WHATSAPP_TOKEN?: string;
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;

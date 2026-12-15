@@ -1,6 +1,7 @@
 import {
   buildSessionCookieHeader,
   getDemoUsers,
+  getSessionFromRequest,
   hashPassword,
   signSessionToken,
   type SessionUser,
@@ -27,6 +28,8 @@ interface RegisterPayload {
   role?: string;
   vendorId?: string;
   vendor_id?: string;
+  inviteCode?: string;
+  invite_code?: string;
 }
 
 function normalizeEmail(input: unknown): string {
@@ -35,8 +38,23 @@ function normalizeEmail(input: unknown): string {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed : '';
 }
 
-function sanitizeRole(input: unknown): UserRole {
-  if (input === 'admin' || input === 'vendor' || input === 'runner') {
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  const maxLen = Math.max(ab.length, bb.length);
+  let diff = ab.length ^ bb.length;
+  for (let i = 0; i < maxLen; i++) {
+    diff |= (ab[i] ?? 0) ^ (bb[i] ?? 0);
+  }
+  return diff === 0;
+}
+
+function sanitizeRole(input: unknown, allowAdmin: boolean): UserRole {
+  if (allowAdmin && input === 'admin') {
+    return 'admin';
+  }
+  if (input === 'vendor' || input === 'runner') {
     return input;
   }
   return 'vendor';
@@ -55,6 +73,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     const body = parsed.data;
+
+    // Invite-only gate: allow either an authenticated admin OR a valid INVITE_CODE secret
+    const caller = await getSessionFromRequest(context.request, context.env);
+    const isAdminCaller = caller?.role === 'admin';
+
+    if (!isAdminCaller) {
+      const configuredInvite = (context.env?.INVITE_CODE ?? '').trim();
+      if (!configuredInvite) {
+        return jsonResponse(
+          {
+            error:
+              'Account registration is invite-only. Ask an administrator for an invite code.',
+          },
+          403
+        );
+      }
+      const providedInvite = sanitizeText(
+        body.inviteCode ?? body.invite_code,
+        128
+      );
+      if (!providedInvite || !timingSafeEqual(providedInvite, configuredInvite)) {
+        return jsonResponse({ error: 'Invalid or missing invite code.' }, 403);
+      }
+    }
+
     const name = sanitizeText(body.name, 80) || 'Al Dhafra Member';
     const phone = normalizePhone(body.phone);
     const email = normalizeEmail(body.email);
@@ -79,7 +122,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
-    const role = sanitizeRole(body.role);
+    // Never allow self-registration to elevate to 'admin'
+    const role = sanitizeRole(body.role, isAdminCaller);
     const rawVendorId = body.vendorId ?? body.vendor_id;
     const vendorId = rawVendorId
       ? sanitizeIdentifier(rawVendorId, '', 64) || null
