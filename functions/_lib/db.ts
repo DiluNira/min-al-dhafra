@@ -7,11 +7,17 @@ export interface PagesEnv {
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   WHATSAPP_VERIFY_TOKEN?: string;
+  APPLE_PASS_CERT_PEM?: string;
+  APPLE_PASS_KEY_PEM?: string;
+  APPLE_WWDR_CERT_PEM?: string;
+  APPLE_PASS_TYPE_ID?: string;
+  APPLE_TEAM_ID?: string;
 }
 
 export interface PagesContext {
   request: Request;
   env: PagesEnv;
+  next?: () => Promise<Response>;
 }
 
 export type NeonClient = NeonQueryFunction<false, false>;
@@ -22,7 +28,7 @@ export type UiOrderStage = 'PAID' | 'WHATSAPP_SENT' | 'VENDOR_READY' | 'DISPATCH
 
 export const CORS_HEADERS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'X-Content-Type-Options': 'nosniff',
   'Cache-Control': 'no-store',
@@ -64,7 +70,9 @@ export function jsonResponse(
   });
 }
 
-export function optionsResponse(methods = 'GET, POST, PATCH, OPTIONS'): Response {
+export function optionsResponse(
+  methods = 'GET, POST, PATCH, DELETE, OPTIONS'
+): Response {
   return new Response(null, {
     status: 204,
     headers: {
@@ -175,7 +183,9 @@ export function dbStatusToUiStage(status?: unknown): UiOrderStage {
 
 export function parseJsonBody<T = Record<string, unknown>>(
   raw: string
-): { ok: true; data: T; error?: undefined } | { ok: false; data?: undefined; error: string } {
+):
+  | { ok: true; data: T; error?: undefined }
+  | { ok: false; data?: undefined; error: string } {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -410,21 +420,27 @@ const globalDemoStore = globalThis as typeof globalThis & {
 
 export function getDemoVendors(): DemoVendorRow[] {
   if (!globalDemoStore.__madDemoVendors) {
-    globalDemoStore.__madDemoVendors = DEFAULT_DEMO_VENDORS.map((v) => ({ ...v }));
+    globalDemoStore.__madDemoVendors = DEFAULT_DEMO_VENDORS.map((v) => ({
+      ...v,
+    }));
   }
   return globalDemoStore.__madDemoVendors;
 }
 
 export function getDemoOrders(): DemoOrderRow[] {
   if (!globalDemoStore.__madDemoOrders) {
-    globalDemoStore.__madDemoOrders = DEFAULT_DEMO_ORDERS.map((o) => ({ ...o }));
+    globalDemoStore.__madDemoOrders = DEFAULT_DEMO_ORDERS.map((o) => ({
+      ...o,
+    }));
   }
   return globalDemoStore.__madDemoOrders;
 }
 
 export function getDemoPasses(): DemoPassRow[] {
   if (!globalDemoStore.__madDemoPasses) {
-    globalDemoStore.__madDemoPasses = DEFAULT_DEMO_PASSES.map((p) => ({ ...p }));
+    globalDemoStore.__madDemoPasses = DEFAULT_DEMO_PASSES.map((p) => ({
+      ...p,
+    }));
   }
   return globalDemoStore.__madDemoPasses;
 }

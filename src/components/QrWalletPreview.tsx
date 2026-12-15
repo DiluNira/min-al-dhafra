@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import {
   Check,
   Copy,
@@ -21,25 +22,27 @@ interface QrWalletPreviewProps {
   vendor: VendorProfile;
 }
 
+const PUBLIC_PASS_BASE = 'https://min-al-dhafra.pages.dev/pass';
+
 export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
   const [copied, setCopied] = useState(false);
   const { activeWhatsAppNumber } = useVendorStore();
+
+  const livePassUrl = `${PUBLIC_PASS_BASE}?id=${encodeURIComponent(
+    vendor.passId
+  )}`;
+  const localPassHref = `/pass?id=${encodeURIComponent(vendor.passId)}`;
 
   const reorderMessage = `REORDER ${vendor.featuredProduct.sku} | Pass ${vendor.passId} (${vendor.featuredProduct.name} - AED ${vendor.featuredProduct.priceAed}) - Min Al Dhafra`;
   const whatsappReorderUrl = buildWhatsAppDeepLink(
     activeWhatsAppNumber,
     reorderMessage
   );
-  const walletReorderMessage = `WALLET PASS ${vendor.passId} | Reorder ${vendor.featuredProduct.sku} (${vendor.featuredProduct.name}) from ${vendor.name}`;
-  const walletWhatsappUrl = buildWhatsAppDeepLink(
-    activeWhatsAppNumber,
-    walletReorderMessage
-  );
   const formattedWhatsApp = formatWhatsAppDisplay(activeWhatsAppNumber);
 
   const handleCopyLink = async () => {
     try {
-      await navigator.clipboard.writeText(whatsappReorderUrl);
+      await navigator.clipboard.writeText(livePassUrl);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -58,8 +61,8 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
             QR Jar Sticker &amp; Apple / Google Wallet Pass
           </h2>
           <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-            Scan on any phone to launch WhatsApp with {formattedWhatsApp}{' '}
-            pre-filled with {vendor.passId} &amp; SKU {vendor.featuredProduct.sku}
+            Every QR code opens the live mobile Wallet Pass for {vendor.passId}{' '}
+            with 1-tap WhatsApp reorder &amp; Neon stamp sync.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -82,19 +85,17 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
             ) : (
               <>
                 <Copy className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Copy QR URL</span>
+                <span>Copy Pass URL</span>
               </>
             )}
           </button>
-          <a
-            href={whatsappReorderUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mad-btn mad-btn-whatsapp h-9 rounded-full px-3.5 text-xs"
+          <Link
+            href={localPassHref}
+            className="mad-btn mad-btn-primary h-9 rounded-full px-3.5 text-xs"
           >
-            <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.9} />
-            <span>Open in WhatsApp</span>
-          </a>
+            <Smartphone className="h-3.5 w-3.5" strokeWidth={1.9} />
+            <span>Open Live Mobile Pass</span>
+          </Link>
         </div>
       </div>
 
@@ -131,7 +132,7 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
           <div className="my-4 flex flex-col items-start gap-4 rounded-xl border border-[#C88A2E]/35 bg-[#FFFFFF] p-4 sm:flex-row sm:items-center">
             <div className="shrink-0 rounded-lg border border-[#1C1917]/10 bg-white p-2 shadow-sm">
               <QRCodeSVG
-                value={whatsappReorderUrl}
+                value={livePassUrl}
                 size={104}
                 level="M"
                 bgColor="#ffffff"
@@ -140,36 +141,41 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-semibold text-[#1C1917]">
-                Scan to reorder via WhatsApp
+                Scan to open Mobile Wallet Pass
               </p>
               <p
                 lang="ar"
                 dir="rtl"
                 className="mt-0.5 font-arabic text-xs font-semibold text-[#8C2D19]"
               >
-                امسح الرمز لإعادة الطلب عبر واتساب
+                امسح الرمز لفتح بطاقة الولاء وإعادة الطلب
               </p>
               <p className="mt-1.5 text-[11px] leading-snug text-[#574E46]">
-                Opens WhatsApp to{' '}
-                <span className="font-mono font-semibold text-[#1C1917]">
-                  {formattedWhatsApp}
-                </span>{' '}
-                with pass{' '}
+                Opens live coupon pass{' '}
                 <span className="font-mono font-semibold text-[#8C2D19]">
                   {vendor.passId}
                 </span>{' '}
-                pre-filled.
+                with 10% off post-festival reorder.
               </p>
-              <a
-                href={whatsappReorderUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mad-btn mad-btn-whatsapp mt-2.5 h-8 rounded-lg px-3 text-[11px]"
-              >
-                <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.9} />
-                <span>Open in WhatsApp</span>
-                <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
-              </a>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Link
+                  href={localPassHref}
+                  className="mad-btn mad-btn-primary h-8 rounded-lg px-3 text-[11px]"
+                >
+                  <Smartphone className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  <span>Open Live Mobile Pass</span>
+                </Link>
+                <a
+                  href={whatsappReorderUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mad-btn mad-btn-whatsapp h-8 rounded-lg px-3 text-[11px]"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.9} />
+                  <span>WhatsApp</span>
+                  <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                </a>
+              </div>
             </div>
           </div>
 
@@ -223,9 +229,9 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
                 </p>
               </div>
               <div>
-                <p className="text-[11px] text-[#B8AFA6]">Saved item</p>
-                <p className="mt-0.5 font-medium text-[#FAF8F5]">
-                  {vendor.featuredProduct.name}
+                <p className="text-[11px] text-[#B8AFA6]">Coupon offer</p>
+                <p className="mt-0.5 font-medium text-[#E0A444]">
+                  10% Off Post-Festival Reorder
                 </p>
               </div>
               <div>
@@ -240,24 +246,22 @@ export function QrWalletPreview({ vendor }: QrWalletPreviewProps) {
           <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-[#C88A2E]/35 bg-[#FAF8F5] px-4 py-3 text-[#1C1917]">
             <div className="min-w-0">
               <p className="text-[11px] font-medium text-[#574E46]">
-                1-tap WhatsApp reorder · Dubai &amp; Abu Dhabi
+                Live Mobile Pass · Dubai &amp; Abu Dhabi
               </p>
               <p className="mt-0.5 font-mono text-xs font-semibold text-[#8C2D19]">
                 {vendor.passId}
               </p>
-              <a
-                href={walletWhatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mad-btn mad-btn-whatsapp mt-2 h-7 rounded-lg px-2.5 text-[10px]"
+              <Link
+                href={localPassHref}
+                className="mad-btn mad-btn-primary mt-2 h-7 rounded-lg px-2.5 text-[10px]"
               >
-                <MessageCircle className="h-3 w-3" strokeWidth={1.9} />
-                <span>Reorder via WhatsApp</span>
-              </a>
+                <Smartphone className="h-3 w-3" strokeWidth={1.9} />
+                <span>Open Live Mobile Pass</span>
+              </Link>
             </div>
             <div className="shrink-0 rounded-md border border-[#1C1917]/10 bg-white p-1.5">
               <QRCodeSVG
-                value={walletWhatsappUrl}
+                value={livePassUrl}
                 size={64}
                 level="M"
                 bgColor="#ffffff"

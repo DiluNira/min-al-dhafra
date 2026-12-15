@@ -23,6 +23,63 @@ interface LoginPayload {
   password?: string;
 }
 
+interface FailureRecord {
+  count: number;
+  lockedUntil: number;
+}
+
+const MAX_FREE_FAILURES = 3;
+const BASE_BACKOFF_MS = 5_000;
+const MAX_BACKOFF_MS = 300_000;
+
+const globalLoginGuard = globalThis as typeof globalThis & {
+  __madLoginFailures?: Map<string, FailureRecord>;
+};
+
+function getFailureMap(): Map<string, FailureRecord> {
+  if (!globalLoginGuard.__madLoginFailures) {
+    globalLoginGuard.__madLoginFailures = new Map<string, FailureRecord>();
+  }
+  return globalLoginGuard.__madLoginFailures;
+}
+
+export function resetLoginBackoff(): void {
+  globalLoginGuard.__madLoginFailures = new Map<string, FailureRecord>();
+}
+
+function getClientKey(request: Request, identifier: string): string {
+  const ip =
+    request.headers.get('cf-connecting-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown';
+  return `${ip}:${identifier}`;
+}
+
+function checkBackoff(key: string): number {
+  const record = getFailureMap().get(key);
+  if (!record) return 0;
+  const remainingMs = record.lockedUntil - Date.now();
+  return remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+}
+
+function recordFailure(key: string): number {
+  const map = getFailureMap();
+  const prev = map.get(key) ?? { count: 0, lockedUntil: 0 };
+  const nextCount = prev.count + 1;
+  let lockedUntil = 0;
+  if (nextCount >= MAX_FREE_FAILURES) {
+    const exponent = nextCount - MAX_FREE_FAILURES;
+    const delayMs = Math.min(MAX_BACKOFF_MS, BASE_BACKOFF_MS * Math.pow(3, exponent));
+    lockedUntil = Date.now() + delayMs;
+  }
+  map.set(key, { count: nextCount, lockedUntil });
+  return lockedUntil > 0 ? Math.ceil((lockedUntil - Date.now()) / 1000) : 0;
+}
+
+function clearFailures(key: string): void {
+  getFailureMap().delete(key);
+}
+
 function normalizeEmail(input: unknown): string {
   if (typeof input !== 'string') return '';
   return input.trim().toLowerCase().slice(0, 120);
@@ -57,6 +114,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
+    const backoffKey = getClientKey(context.request, phone || email);
+    const retryAfterSec = checkBackoff(backoffKey);
+    if (retryAfterSec > 0) {
+      return jsonResponse(
+        {
+          error: `Too many failed sign-in attempts. Please wait ${retryAfterSec}s before trying again.`,
+        },
+        429,
+        { 'Retry-After': String(retryAfterSec) }
+      );
+    }
+
     const sql = getDb(context.env);
 
     if (sql) {
@@ -81,9 +150,20 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         | undefined;
 
       if (!row || !(await verifyPassword(secret, row.password_hash))) {
+        const lockSec = recordFailure(backoffKey);
+        if (lockSec > 0) {
+          return jsonResponse(
+            {
+              error: `Invalid credentials. Too many failed attempts — please retry in ${lockSec}s.`,
+            },
+            429,
+            { 'Retry-After': String(lockSec) }
+          );
+        }
         return jsonResponse({ error: 'Invalid credentials.' }, 401);
       }
 
+      clearFailures(backoffKey);
       const user: SessionUser = {
         id: row.id,
         name: row.name,
@@ -110,9 +190,20 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
 
     if (!matched || !(await verifyPassword(secret, matched.password_hash))) {
+      const lockSec = recordFailure(backoffKey);
+      if (lockSec > 0) {
+        return jsonResponse(
+          {
+            error: `Invalid credentials. Too many failed attempts — please retry in ${lockSec}s.`,
+          },
+          429,
+          { 'Retry-After': String(lockSec) }
+        );
+      }
       return jsonResponse({ error: 'Invalid credentials.' }, 401);
     }
 
+    clearFailures(backoffKey);
     const user: SessionUser = {
       id: matched.id,
       name: matched.name,

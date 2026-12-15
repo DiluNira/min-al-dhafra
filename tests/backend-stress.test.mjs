@@ -97,7 +97,10 @@ function compileTargets() {
       path.join(REPO_ROOT, 'functions/api/auth/me.ts'),
       path.join(REPO_ROOT, 'functions/api/vendors.ts'),
       path.join(REPO_ROOT, 'functions/api/orders.ts'),
+      path.join(REPO_ROOT, 'functions/_middleware.ts'),
+      path.join(REPO_ROOT, 'functions/_lib/pkpass.ts'),
       path.join(REPO_ROOT, 'functions/api/passes.ts'),
+      path.join(REPO_ROOT, 'functions/api/passes/pkpass.ts'),
       path.join(REPO_ROOT, 'functions/api/admin/init-db.ts'),
       path.join(REPO_ROOT, 'src/app/api/whatsapp/webhook/route.ts'),
       path.join(REPO_ROOT, 'src/app/api/whatsapp/events/route.ts'),
@@ -130,7 +133,9 @@ function compileTargets() {
   const cfAuthMe = require(path.join(outDir, 'functions/api/auth/me.js'));
   const cfVendors = require(path.join(outDir, 'functions/api/vendors.js'));
   const cfOrders = require(path.join(outDir, 'functions/api/orders.js'));
+  const cfMiddleware = require(path.join(outDir, 'functions/_middleware.js'));
   const cfPasses = require(path.join(outDir, 'functions/api/passes.js'));
+  const cfPkpass = require(path.join(outDir, 'functions/api/passes/pkpass.js'));
   const cfAdminInitDb = require(path.join(outDir, 'functions/api/admin/init-db.js'));
 
   return {
@@ -147,7 +152,9 @@ function compileTargets() {
     cfAuthMe,
     cfVendors,
     cfOrders,
+    cfMiddleware,
     cfPasses,
+    cfPkpass,
     cfAdminInitDb,
   };
 }
@@ -195,7 +202,9 @@ async function main() {
       cfAuthMe,
       cfVendors,
       cfOrders,
+      cfMiddleware,
       cfPasses,
+      cfPkpass,
       cfAdminInitDb,
     } = compileTargets();
 
@@ -936,7 +945,7 @@ async function main() {
       assert.equal(dupRes.status, 409);
     });
 
-    await runTest('6. Full-Stack API', 'GET & POST /api/vendors', async () => {
+    await runTest('6. Full-Stack API', 'GET & Auth-enforced POST/DELETE /api/vendors', async () => {
       const getRes = await cfVendors.onRequestGet({
         request: new Request('https://min-al-dhafra.pages.dev/api/vendors'),
         env: {},
@@ -945,10 +954,25 @@ async function main() {
       const getData = await getRes.json();
       assert.ok(Array.isArray(getData.vendors) && getData.vendors.length >= 3);
 
-      const postRes = await cfVendors.onRequestPost({
+      // Unauthenticated POST must be rejected (401)
+      const unauthPost = await cfVendors.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/vendors', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'unauth-vendor', name: 'Blocked Vendor' }),
+        }),
+        env: { AUTH_SECRET: 'test-edge-secret-2026' },
+      });
+      assert.equal(unauthPost.status, 401);
+
+      // Authenticated via Bearer AUTH_SECRET succeeds (201)
+      const postRes = await cfVendors.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/vendors', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer test-edge-secret-2026',
+          },
           body: JSON.stringify({
             id: 'liwa-saffron-house',
             name: 'Liwa Saffron House',
@@ -958,7 +982,7 @@ async function main() {
             data_source: 'test',
           }),
         }),
-        env: {},
+        env: { AUTH_SECRET: 'test-edge-secret-2026' },
       });
       assert.equal(postRes.status, 201);
       const postData = await postRes.json();
@@ -966,7 +990,7 @@ async function main() {
       assert.equal(postData.vendor.data_source, 'test');
     });
 
-    await runTest('6. Full-Stack API', 'GET, POST (80/10/10 split), PATCH /api/orders', async () => {
+    await runTest('6. Full-Stack API', 'GET, POST (80/10/10 split), Auth-enforced PATCH/DELETE /api/orders', async () => {
       const postRes = await cfOrders.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
           method: 'POST',
@@ -989,17 +1013,32 @@ async function main() {
       assert.equal(created.order.runnerShareAed, 25);
       assert.equal(created.order.platformShareAed, 25);
 
-      const patchRes = await cfOrders.onRequestPatch({
+      // Unauthenticated PATCH must return 401
+      const unauthPatch = await cfOrders.onRequestPatch({
         request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: 'ORD-TEST-9001', stage: 'DISPATCHED' }),
+        }),
+        env: { AUTH_SECRET: 'test-edge-secret-2026' },
+      });
+      assert.equal(unauthPatch.status, 401);
+
+      // Authenticated PATCH succeeds
+      const patchRes = await cfOrders.onRequestPatch({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer test-edge-secret-2026',
+          },
           body: JSON.stringify({
             id: 'ORD-TEST-9001',
             stage: 'DISPATCHED',
             runnerName: 'Rashid Al Mansoori',
           }),
         }),
-        env: {},
+        env: { AUTH_SECRET: 'test-edge-secret-2026' },
       });
       assert.equal(patchRes.status, 200);
       const patched = await patchRes.json();
@@ -1016,7 +1055,7 @@ async function main() {
       assert.ok(list.orders.some((o) => o.id === 'ORD-TEST-9001'));
     });
 
-    await runTest('6. Full-Stack API', 'GET & POST /api/passes + static out/login.html', async () => {
+    await runTest('6. Full-Stack API', 'GET, POST & PATCH /api/passes + static out/login.html & out/setup.html', async () => {
       const postRes = await cfPasses.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
           method: 'POST',
@@ -1032,13 +1071,27 @@ async function main() {
       });
       assert.equal(postRes.status, 201);
 
+      const patchRes = await cfPasses.onRequestPatch({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passCode: 'MAD-2026-TEST1' }),
+        }),
+        env: {},
+      });
+      assert.equal(patchRes.status, 200);
+      const patchData = await patchRes.json();
+      assert.equal(patchData.pass.reorder_count, 1);
+      assert.ok(patchData.pass.vendor_name);
+
       const getRes = await cfPasses.onRequestGet({
-        request: new Request('https://min-al-dhafra.pages.dev/api/passes?vendorId=umm-saeed'),
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes?id=MAD-2026-TEST1'),
         env: {},
       });
       assert.equal(getRes.status, 200);
       const data = await getRes.json();
-      assert.ok(data.passes.some((p) => p.pass_code === 'MAD-2026-TEST1'));
+      assert.equal(data.pass.pass_code, 'MAD-2026-TEST1');
+      assert.equal(data.pass.reorder_count, 1);
 
       const loginHtmlPath = path.join(REPO_ROOT, 'out/login.html');
       assert.ok(fs.existsSync(loginHtmlPath), 'Missing out/login.html');
@@ -1049,7 +1102,7 @@ async function main() {
       assert.ok(fs.statSync(setupHtmlPath).size > 0, 'Empty out/setup.html');
     });
 
-    await runTest('6. Full-Stack API', 'POST /api/admin/init-db (OPTIONS, 405, 401, PIN 4040, AUTH_SECRET, Admin cookie)', async () => {
+    await runTest('6. Full-Stack API', 'POST /api/admin/init-db (OPTIONS, 405, 401, Bearer AUTH_SECRET, Admin cookie)', async () => {
       const optRes = await cfAdminInitDb.onRequestOptions();
       assert.equal(optRes.status, 204);
       assertCorsHeaders(optRes, 'POST, OPTIONS');
@@ -1063,43 +1116,29 @@ async function main() {
         request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: '9999' }),
-        }),
-        env: {},
-      });
-      assert.equal(unauthRes.status, 401);
-
-      const pinRes = await cfAdminInitDb.onRequestPost({
-        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: '4040' }),
-        }),
-        env: {},
-      });
-      assert.equal(pinRes.status, 200);
-      assertCorsHeaders(pinRes, 'GET, POST, PATCH, OPTIONS');
-      const pinData = await pinRes.json();
-      assert.equal(pinData.ok, true);
-      assert.equal(pinData.mode, 'demo_fallback');
-      assert.equal(
-        pinData.message,
-        'Add DATABASE_URL in Cloudflare Pages Environment Variables to activate Neon Postgres.'
-      );
-
-      const secretRes = await cfAdminInitDb.onRequestPost({
-        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ secret: 'super-secret-edge-key-2026' }),
+          body: JSON.stringify({}),
         }),
         env: { AUTH_SECRET: 'super-secret-edge-key-2026' },
       });
-      assert.equal(secretRes.status, 200);
-      const secretData = await secretRes.json();
-      assert.equal(secretData.ok, true);
-      assert.equal(secretData.mode, 'demo_fallback');
+      assert.equal(unauthRes.status, 401);
 
+      const bearerRes = await cfAdminInitDb.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer super-secret-edge-key-2026',
+          },
+          body: JSON.stringify({}),
+        }),
+        env: { AUTH_SECRET: 'super-secret-edge-key-2026' },
+      });
+      assert.equal(bearerRes.status, 200);
+      const bearerData = await bearerRes.json();
+      assert.equal(bearerData.ok, true);
+      assert.equal(bearerData.mode, 'demo_fallback');
+
+      cfAuthLogin.resetLoginBackoff?.();
       const loginRes = await cfAuthLogin.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
           method: 'POST',
@@ -1108,19 +1147,274 @@ async function main() {
         }),
         env: {},
       });
-      const cookiePair = (loginRes.headers.get('set-cookie') || '').split(';')[0];
+      const setCookie = loginRes.headers.get('set-cookie') || '';
+      assert.ok(setCookie.includes('HttpOnly'), 'Missing HttpOnly');
+      assert.ok(setCookie.includes('Secure'), 'Missing Secure');
+      assert.ok(setCookie.includes('SameSite=Lax'), 'Missing SameSite=Lax');
+      assert.ok(setCookie.includes('Path=/'), 'Missing Path=/');
+      const cookiePair = setCookie.split(';')[0];
 
       const cookieRes = await cfAdminInitDb.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
           method: 'POST',
-          headers: { Cookie: cookiePair },
+          headers: { 'Content-Type': 'application/json', Cookie: cookiePair },
+          body: JSON.stringify({}),
         }),
         env: {},
       });
       assert.equal(cookieRes.status, 200);
       const cookieData = await cookieRes.json();
       assert.equal(cookieData.ok, true);
-      assert.equal(cookieData.mode, 'demo_fallback');
+    });
+
+    // =========================================================================
+    // 7. Edge Security Middleware (Rate Limiting, Headers, CSRF, Hygiene, Backoff)
+    // =========================================================================
+    await runTest('7. Security Hardening', 'Middleware injects strict security headers on every response', async () => {
+      cfMiddleware.resetRateLimiter();
+      const res = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/health', {
+          headers: { 'CF-Connecting-IP': '198.51.100.1' },
+        }),
+        env: {},
+        next: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains; preload');
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(res.headers.get('x-frame-options'), 'DENY');
+      assert.equal(res.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+      assert.equal(res.headers.get('permissions-policy'), 'camera=(self), microphone=(), geolocation=(self)');
+      const csp = res.headers.get('content-security-policy') || '';
+      assert.ok(csp.includes("default-src 'self'"), 'Missing CSP default-src');
+      assert.ok(csp.includes('https://fonts.googleapis.com'), 'Missing Google Fonts in CSP');
+      assert.ok(csp.includes('https://wa.me'), 'Missing wa.me in CSP');
+      assert.equal(res.headers.get('x-ratelimit-limit'), '60');
+      assert.equal(res.headers.get('x-ratelimit-remaining'), '59');
+      assert.ok(Number(res.headers.get('x-ratelimit-reset')) > 0);
+    });
+
+    await runTest('7. Security Hardening', 'Rate limiting: 10 req/60s on /api/auth/* -> 11th returns 429 + Retry-After', async () => {
+      cfMiddleware.resetRateLimiter();
+      for (let i = 0; i < 10; i++) {
+        const res = await cfMiddleware.onRequest({
+          request: new Request('https://min-al-dhafra.pages.dev/api/auth/me', {
+            headers: { 'CF-Connecting-IP': '203.0.113.10' },
+          }),
+          env: {},
+          next: async () => new Response(JSON.stringify({ authenticated: false }), { status: 200 }),
+        });
+        assert.equal(res.status, 200, `Expected 200 on request #${i + 1}`);
+      }
+      const blocked = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/me', {
+          headers: { 'CF-Connecting-IP': '203.0.113.10' },
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(blocked.status, 429);
+      assert.ok(Number(blocked.headers.get('retry-after')) >= 1);
+      assert.equal(blocked.headers.get('x-ratelimit-limit'), '10');
+      assert.equal(blocked.headers.get('x-ratelimit-remaining'), '0');
+    });
+
+    await runTest('7. Security Hardening', 'Rate limiting: 60 req/60s on /api/* -> 61st returns 429', async () => {
+      cfMiddleware.resetRateLimiter();
+      for (let i = 0; i < 60; i++) {
+        const res = await cfMiddleware.onRequest({
+          request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
+            headers: { 'X-Forwarded-For': '203.0.113.20, 10.0.0.1' },
+          }),
+          env: {},
+          next: async () => new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        });
+        assert.equal(res.status, 200);
+      }
+      const blocked = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
+          headers: { 'X-Forwarded-For': '203.0.113.20, 10.0.0.1' },
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(blocked.status, 429);
+      assert.equal(blocked.headers.get('x-ratelimit-limit'), '60');
+      assert.equal(blocked.headers.get('x-ratelimit-remaining'), '0');
+    });
+
+    await runTest('7. Security Hardening', 'Request hygiene: path traversal 400, non-JSON 415, >64KB 413, CSRF 403', async () => {
+      cfMiddleware.resetRateLimiter();
+      const travRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/..%2fetc/passwd'),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(travRes.status, 400);
+
+      const badCtRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain', 'CF-Connecting-IP': '203.0.113.30' },
+          body: 'hello',
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(badCtRes.status, 415);
+
+      const bigRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.31' },
+          body: JSON.stringify({ pad: 'A'.repeat(70 * 1024) }),
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(bigRes.status, 413);
+
+      const csrfRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil-attacker.example',
+            'CF-Connecting-IP': '203.0.113.32',
+          },
+          body: JSON.stringify({ itemName: 'test', totalAed: 100 }),
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(csrfRes.status, 403);
+    });
+
+    await runTest('7. Security Hardening', 'Brute-force login failure backoff -> 429 with Retry-After', async () => {
+      cfAuthLogin.resetLoginBackoff?.();
+      for (let i = 0; i < 2; i++) {
+        const res = await cfAuthLogin.onRequestPost({
+          request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.77' },
+            body: JSON.stringify({ phone: '+971569366806', pin: '1111' }),
+          }),
+          env: {},
+        });
+        assert.equal(res.status, 401);
+      }
+      const lockedRes = await cfAuthLogin.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.77' },
+          body: JSON.stringify({ phone: '+971569366806', pin: '1111' }),
+        }),
+        env: {},
+      });
+      assert.equal(lockedRes.status, 429);
+      assert.ok(Number(lockedRes.headers.get('retry-after')) >= 1);
+      cfAuthLogin.resetLoginBackoff?.();
+    });
+
+    // =========================================================================
+    // 8. Apple Wallet .pkpass Generator & JSON Inspection
+    // =========================================================================
+    await runTest('8. Apple Wallet .pkpass', 'GET /api/passes/pkpass?format=json (unsigned & signed detection)', async () => {
+      const jsonRes = await cfPkpass.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes/pkpass?id=MAD-2026-0142&format=json'),
+        env: {},
+      });
+      assert.equal(jsonRes.status, 200);
+      const data = await jsonRes.json();
+      assert.equal(data.ok, true);
+      assert.equal(data.signed, false);
+      assert.equal(data.passJson.formatVersion, 1);
+      assert.equal(data.passJson.backgroundColor, 'rgb(28, 25, 23)');
+      assert.equal(data.passJson.foregroundColor, 'rgb(250, 248, 245)');
+      assert.equal(data.passJson.labelColor, 'rgb(200, 138, 46)');
+      assert.ok(data.passJson.coupon);
+      assert.equal(data.passJson.barcodes[0].message, 'https://min-al-dhafra.pages.dev/pass?id=MAD-2026-0142');
+      assert.match(data.manifest['pass.json'], /^[0-9a-f]{40}$/);
+
+      const signedRes = await cfPkpass.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes/pkpass?id=MAD-2026-0142&format=json'),
+        env: {
+          APPLE_PASS_CERT_PEM: 'cert',
+          APPLE_PASS_KEY_PEM: 'key',
+          APPLE_WWDR_CERT_PEM: 'wwdr',
+          APPLE_PASS_TYPE_ID: 'pass.ae.minaldhafra.live',
+          APPLE_TEAM_ID: 'TEAM123456',
+        },
+      });
+      assert.equal(signedRes.status, 200);
+      const signedData = await signedRes.json();
+      assert.equal(signedData.signed, true);
+      assert.equal(signedData.passJson.passTypeIdentifier, 'pass.ae.minaldhafra.live');
+    });
+
+    await runTest('8. Apple Wallet .pkpass', 'GET /api/passes/pkpass returns valid application/vnd.apple.pkpass ZIP', async () => {
+      const zipRes = await cfPkpass.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes/pkpass?id=MAD-2026-0142'),
+        env: {},
+      });
+      assert.equal(zipRes.status, 200);
+      assert.equal(zipRes.headers.get('content-type'), 'application/vnd.apple.pkpass');
+      assert.ok((zipRes.headers.get('content-disposition') || '').includes('MAD-2026-0142.pkpass'));
+      const buf = new Uint8Array(await zipRes.arrayBuffer());
+      // PKZIP local file header magic: 0x50 0x4B 0x03 0x04
+      assert.equal(buf[0], 0x50);
+      assert.equal(buf[1], 0x4b);
+      assert.equal(buf[2], 0x03);
+      assert.equal(buf[3], 0x04);
+      const asAscii = Buffer.from(buf).toString('latin1');
+      assert.ok(asAscii.includes('pass.json'), 'Missing pass.json in .pkpass archive');
+      assert.ok(asAscii.includes('manifest.json'), 'Missing manifest.json in .pkpass archive');
+      assert.ok(asAscii.includes('icon.png'), 'Missing icon.png in .pkpass archive');
+    });
+
+    // =========================================================================
+    // 9. Zero Passcode Leak & PWA Manifest / Dark Favicon Audit
+    // =========================================================================
+    await runTest('9. Security & PWA Audit', 'Zero hardcoded PIN/passcode leaks in src/ and out/', async () => {
+      const forbidden = [/4040/, /default\s+pin/i, /hint:\s*4040/i, /pin:\s*4040/i];
+      function scanDir(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            scanDir(full);
+          } else if (/\.(ts|tsx|js|jsx|html|css)$/.test(entry.name)) {
+            const text = fs.readFileSync(full, 'utf8');
+            for (const rx of forbidden) {
+              assert.equal(rx.test(text), false, `Forbidden passcode hint (${rx}) found in ${path.relative(REPO_ROOT, full)}`);
+            }
+          }
+        }
+      }
+      scanDir(path.join(REPO_ROOT, 'src'));
+      scanDir(path.join(REPO_ROOT, 'out'));
+    });
+
+    await runTest('9. Security & PWA Audit', 'PWA manifest.webmanifest, dark favicons & iOS web-app meta tags present', async () => {
+      const pwaAssets = [
+        'out/manifest.webmanifest',
+        'out/favicon.ico',
+        'out/apple-touch-icon.png',
+        'out/icon-192.png',
+        'out/icon-512.png',
+      ];
+      for (const rel of pwaAssets) {
+        const full = path.join(REPO_ROOT, rel);
+        assert.ok(fs.existsSync(full) && fs.statSync(full).size > 0, `Missing PWA asset: ${rel}`);
+      }
+      const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'out/manifest.webmanifest'), 'utf8'));
+      assert.equal(manifest.name, 'Min Al Dhafra');
+      assert.equal(manifest.theme_color, '#1C1917');
+      assert.equal(manifest.background_color, '#141210');
+      assert.equal(manifest.display, 'standalone');
+
+      const passHtml = fs.readFileSync(path.join(REPO_ROOT, 'out/pass.html'), 'utf8');
+      assert.ok(passHtml.includes('manifest.webmanifest'), 'Missing manifest link in out/pass.html');
+      assert.ok(passHtml.includes('apple-mobile-web-app-capable'), 'Missing apple-mobile-web-app-capable in out/pass.html');
     });
   } finally {
     fs.rmSync(TMP_BUILD_DIR, { recursive: true, force: true });

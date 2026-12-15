@@ -1,3 +1,4 @@
+import { isAuthenticatedOrBearer } from '../_lib/auth';
 import {
   calculateSplit,
   dbStatusToUiStage,
@@ -71,7 +72,7 @@ function serializeOrder(row: DemoOrderRow) {
 }
 
 export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, POST, PATCH, OPTIONS');
+  return optionsResponse('GET, POST, PATCH, DELETE, OPTIONS');
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -292,6 +293,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
 export async function onRequestPatch(context: PagesContext): Promise<Response> {
   try {
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    if (!authorized) {
+      return jsonResponse(
+        { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
+        401
+      );
+    }
+
     const raw = await context.request.text();
     const parsed = parseJsonBody<PatchOrderPayload>(raw);
     if (!parsed.ok) {
@@ -366,6 +378,53 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
   }
 }
 
+export async function onRequestDelete(context: PagesContext): Promise<Response> {
+  try {
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    if (!authorized) {
+      return jsonResponse(
+        { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
+        401
+      );
+    }
+
+    const url = new URL(context.request.url);
+    const id = sanitizeIdentifier(url.searchParams.get('id'), '', 32);
+    if (!id) {
+      return jsonResponse({ error: 'Order id query parameter is required.' }, 400);
+    }
+
+    const sql = getDb(context.env);
+    if (sql) {
+      const deleted = (await sql`
+        DELETE FROM orders
+        WHERE id = ${id}
+        RETURNING id
+      `) as Array<{ id: string }>;
+
+      if (deleted.length === 0) {
+        return jsonResponse({ error: 'Order not found.' }, 404);
+      }
+
+      return jsonResponse({ ok: true, database: 'neon_live', deletedId: id });
+    }
+
+    const demoOrders = getDemoOrders();
+    const idx = demoOrders.findIndex((o) => o.id === id);
+    if (idx === -1) {
+      return jsonResponse({ error: 'Order not found.' }, 404);
+    }
+    demoOrders.splice(idx, 1);
+
+    return jsonResponse({ ok: true, database: 'demo_fallback', deletedId: id });
+  } catch {
+    return jsonResponse({ error: 'Failed to delete order' }, 500);
+  }
+}
+
 export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, POST, PATCH, OPTIONS');
+  return methodNotAllowed('GET, POST, PATCH, DELETE, OPTIONS');
 }

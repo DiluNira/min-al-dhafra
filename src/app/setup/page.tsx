@@ -66,7 +66,7 @@ export default function SetupPage() {
   });
 
   // 1-Click DB Init state
-  const [pin, setPin] = useState('');
+  const [adminSecret, setAdminSecret] = useState('');
   const [initializing, setInitializing] = useState(false);
   const [initError, setInitError] = useState<string | null>(null);
   const [initResult, setInitResult] = useState<InitDbResponse | null>(null);
@@ -79,7 +79,9 @@ export default function SetupPage() {
   const [totalAed, setTotalAed] = useState('150');
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [orderResult, setOrderResult] = useState<CreateOrderResponse | null>(null);
+  const [orderResult, setOrderResult] = useState<CreateOrderResponse | null>(
+    null
+  );
 
   const checkHealth = useCallback(async () => {
     try {
@@ -113,21 +115,25 @@ export default function SetupPage() {
     setInitializing(true);
 
     try {
-      const payload: Record<string, string> = {};
-      if (pin.trim()) {
-        payload.pin = pin.trim();
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (adminSecret.trim()) {
+        headers.Authorization = `Bearer ${adminSecret.trim()}`;
       }
 
       const res = await fetch('/api/admin/init-db', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({}),
       });
 
       const data = (await res.json().catch(() => ({}))) as InitDbResponse;
       if (!res.ok || !data.ok) {
         setInitError(
-          data.error || 'Could not initialize database. Check Admin PIN (hint: 4040).'
+          data.error ||
+            'Could not initialize database. Please sign in as an Admin or provide a valid API secret.'
         );
         setInitializing(false);
         return;
@@ -161,6 +167,7 @@ export default function SetupPage() {
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           vendorId,
@@ -250,26 +257,31 @@ export default function SetupPage() {
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <label
-                htmlFor="setup-admin-pin"
+                htmlFor="setup-admin-secret"
                 className="flex items-center gap-1.5 text-sm font-medium text-[var(--ink-secondary)]"
               >
                 <KeyRound className="h-4 w-4" strokeWidth={1.75} />
-                <span>Admin PIN</span>
+                <span>Admin Bearer Secret</span>
               </label>
               <span className="text-xs text-[var(--ink-muted)]">
-                {isAdminSession ? 'Admin session active (PIN optional)' : 'Hint: 4040'}
+                {isAdminSession
+                  ? 'Admin session active (secret optional)'
+                  : 'Required if not signed in as Admin'}
               </span>
             </div>
             <input
-              id="setup-admin-pin"
+              id="setup-admin-secret"
               type="password"
-              inputMode="numeric"
-              maxLength={12}
+              maxLength={128}
               required={!isAdminSession}
-              value={pin}
-              onChange={(e) => setPin(e.target.value)}
-              placeholder={isAdminSession ? 'Signed in as Admin' : '4040'}
-              className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 font-mono text-lg tracking-[0.25em] text-[var(--ink-primary)] placeholder:tracking-normal placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
+              value={adminSecret}
+              onChange={(e) => setAdminSecret(e.target.value)}
+              placeholder={
+                isAdminSession
+                  ? 'Signed in as Admin'
+                  : 'Enter AUTH_SECRET token'
+              }
+              className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 font-mono text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
             />
           </div>
 
@@ -494,13 +506,19 @@ export default function SetupPage() {
               <div className="flex items-center gap-2 font-semibold">
                 <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2} />
                 <span>
-                  Order {orderResult.order.id} saved ({orderResult.database === 'neon_live' ? 'Neon Live' : 'Demo Fallback'})
+                  Order {orderResult.order.id} saved (
+                  {orderResult.database === 'neon_live'
+                    ? 'Neon Live'
+                    : 'Demo Fallback'}
+                  )
                 </span>
               </div>
               <p className="text-xs opacity-90">
                 {orderResult.order.customerName} ({orderResult.order.touristCity}) ·{' '}
                 {orderResult.order.items} · AED {orderResult.order.totalAed} ·{' '}
-                <span className="font-mono">data_source: {orderResult.order.dataSource}</span>
+                <span className="font-mono">
+                  data_source: {orderResult.order.dataSource}
+                </span>
               </p>
             </div>
           )}

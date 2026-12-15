@@ -28,7 +28,7 @@ export default function LoginPage() {
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone');
 
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('+971569366806');
+  const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,6 +62,7 @@ export default function LoginPage() {
 
       const res = await fetch(endpoint, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -73,7 +74,9 @@ export default function LoginPage() {
       };
 
       if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Could not complete sign in. Please check your details.');
+        setErrorMsg(
+          data.error || 'Could not complete sign in. Please check your details.'
+        );
         setSubmitting(false);
         return;
       }
@@ -267,7 +270,7 @@ export default function LoginPage() {
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+971 56 936 6806"
+                    placeholder="+971 5X XXX XXXX"
                     className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 font-mono text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
                   />
                 </div>
@@ -277,7 +280,7 @@ export default function LoginPage() {
                     htmlFor="auth-pin"
                     className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
                   >
-                    4-Digit PIN
+                    PIN
                   </label>
                   <input
                     id="auth-pin"
@@ -308,7 +311,7 @@ export default function LoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@minaldhafra.ae"
+                    placeholder="name@minaldhafra.ae"
                     className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
                   />
                 </div>
@@ -318,13 +321,15 @@ export default function LoginPage() {
                     htmlFor="auth-password"
                     className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
                   >
-                    Password or PIN
+                    Password
                   </label>
                   <input
                     id="auth-password"
                     type="password"
                     autoComplete={
-                      authMode === 'register' ? 'new-password' : 'current-password'
+                      authMode === 'register'
+                        ? 'new-password'
+                        : 'current-password'
                     }
                     required
                     value={password}
@@ -415,14 +420,6 @@ export default function LoginPage() {
               <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
             </button>
           </form>
-
-          {authMode === 'login' && (
-            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-4 py-3 text-center text-xs text-[var(--ink-secondary)]">
-              Default Admin: <span className="font-mono font-semibold">+971569366806</span> or{' '}
-              <span className="font-mono font-semibold">admin@minaldhafra.ae</span> · PIN{' '}
-              <span className="font-mono font-semibold">4040</span>
-            </div>
-          )}
         </section>
       )}
 

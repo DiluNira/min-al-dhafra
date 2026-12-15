@@ -32,7 +32,7 @@ const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const PBKDF2_ITERATIONS = 100_000;
 const DEFAULT_DEV_AUTH_SECRET = 'min-al-dhafra-edge-session-secret-2026';
 
-// Pre-hashed default admin PIN "4040" (pbkdf2_sha256, 100000 iterations)
+// Pre-hashed seeded admin credential (pbkdf2_sha256, 100000 iterations)
 export const DEFAULT_ADMIN_PASSWORD_HASH =
   'pbkdf2_sha256$100000$7a9f3e12c8b44019d2e6f5a18c3b7d90$88dac621afa7af824bc50438b691ab23667537555cb671e9b6c813b84c69975b';
 
@@ -81,13 +81,17 @@ function base64UrlDecode(str: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) {
     diff |= a[i] ^ b[i];
   }
   return diff === 0;
+}
+
+export function timingSafeStringEqual(a: string, b: string): boolean {
+  return timingSafeEqual(encoder.encode(a), encoder.encode(b));
 }
 
 function getAuthSecret(env?: PagesEnv | null): string {
@@ -130,7 +134,7 @@ export async function hashPassword(secret: string): Promise<string> {
 }
 
 /**
- * Constant-time verification of a password or 4-digit PIN against a stored PBKDF2 hash.
+ * Constant-time verification of a password or PIN against a stored PBKDF2 hash.
  */
 export async function verifyPassword(
   secret: string,
@@ -265,37 +269,69 @@ export async function getSessionFromRequest(
   return verifySessionToken(token, env);
 }
 
-export function buildSessionCookieHeader(
-  token: string,
-  request?: Request
-): string {
-  const isHttps = request?.url?.startsWith('https://') ?? false;
-  const parts = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    'HttpOnly',
-    'Path=/',
-    'SameSite=Lax',
-    `Max-Age=${SESSION_TTL_SECONDS}`,
-  ];
-  if (isHttps) {
-    parts.push('Secure');
-  }
-  return parts.join('; ');
+/**
+ * Checks whether the request carries a valid `Authorization: Bearer <AUTH_SECRET>` header.
+ */
+export function hasValidBearerAuth(
+  request: Request,
+  env?: PagesEnv | null
+): boolean {
+  const configured = env?.AUTH_SECRET?.trim() ?? '';
+  if (!configured) return false;
+  const authHeader = request.headers.get('authorization')?.trim() ?? '';
+  if (!authHeader.toLowerCase().startsWith('bearer ')) return false;
+  const provided = authHeader.slice(7).trim();
+  if (!provided) return false;
+  return timingSafeStringEqual(provided, configured);
 }
 
-export function buildClearSessionCookieHeader(request?: Request): string {
-  const isHttps = request?.url?.startsWith('https://') ?? false;
-  const parts = [
+/**
+ * True if caller has a valid signed `mad_session` cookie OR a valid `AUTH_SECRET` Bearer token.
+ */
+export async function isAuthenticatedOrBearer(
+  request: Request,
+  env?: PagesEnv | null
+): Promise<boolean> {
+  if (hasValidBearerAuth(request, env)) return true;
+  const session = await getSessionFromRequest(request, env);
+  return session !== null;
+}
+
+/**
+ * True if caller has an admin `mad_session` cookie OR a valid `AUTH_SECRET` Bearer token.
+ */
+export async function isAdminOrBearer(
+  request: Request,
+  env?: PagesEnv | null
+): Promise<boolean> {
+  if (hasValidBearerAuth(request, env)) return true;
+  const session = await getSessionFromRequest(request, env);
+  return session !== null && session.role === 'admin';
+}
+
+export function buildSessionCookieHeader(
+  token: string,
+  _request?: Request
+): string {
+  return [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Secure',
+    'SameSite=Lax',
+    'Path=/',
+    `Max-Age=${SESSION_TTL_SECONDS}`,
+  ].join('; ');
+}
+
+export function buildClearSessionCookieHeader(_request?: Request): string {
+  return [
     `${SESSION_COOKIE_NAME}=`,
     'HttpOnly',
-    'Path=/',
+    'Secure',
     'SameSite=Lax',
+    'Path=/',
     'Max-Age=0',
-  ];
-  if (isHttps) {
-    parts.push('Secure');
-  }
-  return parts.join('; ');
+  ].join('; ');
 }
 
 const DEFAULT_DEMO_USERS: DemoUserRecord[] = [

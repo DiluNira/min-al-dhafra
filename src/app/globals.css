@@ -56,27 +56,58 @@ html {
   color: var(--ink-primary);
 }
 
-/* Subtle Sweeping Liwa Desert Sand-Dune Contour Texture (Light Mode) */
 body {
   overflow-x: clip;
-  background-color: #FAF8F5;
-  background-image:
-    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(200, 138, 46, 0.065), transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='420' viewBox='0 0 1440 420' fill='none'%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86 L1440 165 C 1200 220, 960 220, 720 165 C 480 110, 240 110, 0 165 Z' fill='%23C88A2E' fill-opacity='0.032'/%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86' stroke='%238C2D19' stroke-opacity='0.075' stroke-width='1.4'/%3E%3Cpath d='M0 116 C 240 60, 480 60, 720 116 C 960 172, 1200 172, 1440 116' stroke='%23C88A2E' stroke-opacity='0.065' stroke-width='1.1'/%3E%3Cpath d='M0 184 C 240 238, 480 238, 720 184 C 960 130, 1200 130, 1440 184' stroke='%23C88A2E' stroke-opacity='0.08' stroke-width='1.5'/%3E%3Cpath d='M0 214 C 240 268, 480 268, 720 214 C 960 160, 1200 160, 1440 214' stroke='%238C2D19' stroke-opacity='0.06' stroke-width='1.1'/%3E%3Cpath d='M0 282 C 120 250, 240 250, 360 282 C 480 314, 600 314, 720 282 C 840 250, 960 250, 1080 282 C 1200 314, 1320 314, 1440 282' stroke='%238C2D19' stroke-opacity='0.065' stroke-width='1.2'/%3E%3Cpath d='M0 364 C 240 318, 480 318, 720 364 C 960 410, 1200 410, 1440 364' stroke='%23C88A2E' stroke-opacity='0.075' stroke-width='1.35'/%3E%3C/svg%3E");
-  background-repeat: no-repeat, repeat;
-  background-position: top center, top left;
-  background-size: 100% 620px, 1180px 344px;
-  background-attachment: scroll, fixed;
+  background-color: transparent;
   color: var(--ink-primary);
   transition: background-color 180ms ease, color 180ms ease;
 }
 
-/* Luminous Liwa Desert Sand-Dune Contour Texture (Dark Mode) */
-.dark body {
-  background-color: #141210;
-  background-image:
-    radial-gradient(ellipse 90% 42% at 50% 0%, rgba(224, 164, 68, 0.08), transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1440' height='420' viewBox='0 0 1440 420' fill='none'%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86 L1440 165 C 1200 220, 960 220, 720 165 C 480 110, 240 110, 0 165 Z' fill='%23E0A444' fill-opacity='0.036'/%3E%3Cpath d='M0 86 C 240 30, 480 30, 720 86 C 960 142, 1200 142, 1440 86' stroke='%23B8432A' stroke-opacity='0.09' stroke-width='1.4'/%3E%3Cpath d='M0 116 C 240 60, 480 60, 720 116 C 960 172, 1200 172, 1440 116' stroke='%23E0A444' stroke-opacity='0.075' stroke-width='1.1'/%3E%3Cpath d='M0 184 C 240 238, 480 238, 720 184 C 960 130, 1200 130, 1440 184' stroke='%23E0A444' stroke-opacity='0.085' stroke-width='1.5'/%3E%3Cpath d='M0 214 C 240 268, 480 268, 720 214 C 960 160, 1200 160, 1440 214' stroke='%23B8432A' stroke-opacity='0.07' stroke-width='1.1'/%3E%3Cpath d='M0 282 C 120 250, 240 250, 360 282 C 480 314, 600 314, 720 282 C 840 250, 960 250, 1080 282 C 1200 314, 1320 314, 1440 282' stroke='%23B8432A' stroke-opacity='0.075' stroke-width='1.2'/%3E%3Cpath d='M0 364 C 240 318, 480 318, 720 364 C 960 410, 1200 410, 1440 364' stroke='%23E0A444' stroke-opacity='0.085' stroke-width='1.35'/%3E%3C/svg%3E");
+/* ==========================================================================
+   GPU-Accelerated Animated Liwa Sand Dunes Backdrop
+   ========================================================================== */
+@keyframes duneDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes sandShimmer {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+    opacity: 0.65;
+  }
+}
+
+.dune-layer {
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+
+.dune-drift-fast {
+  animation: duneDrift 18s linear infinite;
+}
+
+.dune-drift-mid {
+  animation: duneDrift 26s linear infinite;
+}
+
+.dune-drift-slow {
+  animation: duneDrift 36s linear infinite;
+}
+
+.dune-shimmer {
+  animation: sandShimmer 22s linear infinite;
 }
 
 .tabular-nums {
@@ -366,6 +397,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dune-drift-fast,
+  .dune-drift-mid,
+  .dune-drift-slow,
+  .dune-shimmer {
+    animation: none !important;
+  }
+
   *,
   *::before,
   *::after {

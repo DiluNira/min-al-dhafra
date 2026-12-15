@@ -1,3 +1,4 @@
+import { isAuthenticatedOrBearer } from '../_lib/auth';
 import {
   getDb,
   getDemoVendors,
@@ -31,7 +32,7 @@ interface CreateVendorPayload {
 }
 
 export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, POST, OPTIONS');
+  return optionsResponse('GET, POST, DELETE, OPTIONS');
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -84,6 +85,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   try {
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    if (!authorized) {
+      return jsonResponse(
+        { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
+        401
+      );
+    }
+
     const raw = await context.request.text();
     const parsed = parseJsonBody<CreateVendorPayload>(raw);
     if (!parsed.ok) {
@@ -96,11 +108,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return jsonResponse({ error: 'Vendor name is required.' }, 400);
     }
 
-    const slugFallback = name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 40) || `vendor-${Date.now()}`;
+    const slugFallback =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || `vendor-${Date.now()}`;
 
     const id = sanitizeIdentifier(body.id, slugFallback, 48).toLowerCase();
     const arabicName = sanitizeText(body.arabicName ?? body.arabic_name, 100);
@@ -185,6 +198,53 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 }
 
+export async function onRequestDelete(context: PagesContext): Promise<Response> {
+  try {
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    if (!authorized) {
+      return jsonResponse(
+        { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
+        401
+      );
+    }
+
+    const url = new URL(context.request.url);
+    const id = sanitizeIdentifier(url.searchParams.get('id'), '', 48);
+    if (!id) {
+      return jsonResponse({ error: 'Vendor id query parameter is required.' }, 400);
+    }
+
+    const sql = getDb(context.env);
+    if (sql) {
+      const deleted = (await sql`
+        DELETE FROM vendors
+        WHERE id = ${id}
+        RETURNING id
+      `) as Array<{ id: string }>;
+
+      if (deleted.length === 0) {
+        return jsonResponse({ error: 'Vendor not found.' }, 404);
+      }
+
+      return jsonResponse({ ok: true, database: 'neon_live', deletedId: id });
+    }
+
+    const demoVendors = getDemoVendors();
+    const idx = demoVendors.findIndex((v) => v.id === id);
+    if (idx === -1) {
+      return jsonResponse({ error: 'Vendor not found.' }, 404);
+    }
+    demoVendors.splice(idx, 1);
+
+    return jsonResponse({ ok: true, database: 'demo_fallback', deletedId: id });
+  } catch {
+    return jsonResponse({ error: 'Failed to delete vendor' }, 500);
+  }
+}
+
 export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, POST, OPTIONS');
+  return methodNotAllowed('GET, POST, DELETE, OPTIONS');
 }

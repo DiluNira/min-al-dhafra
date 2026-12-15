@@ -1,7 +1,7 @@
 import {
   DEFAULT_ADMIN_PASSWORD_HASH,
-  getSessionFromRequest,
-  verifyPassword,
+  isAdminOrBearer,
+  timingSafeStringEqual,
 } from '../../_lib/auth';
 import {
   getDb,
@@ -13,7 +13,6 @@ import {
 } from '../../_lib/db';
 
 interface InitDbPayload {
-  pin?: string;
   secret?: string;
 }
 
@@ -25,26 +24,13 @@ interface TableCounts {
   whatsapp_events: number;
 }
 
-function timingSafeStringEqual(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const aBytes = enc.encode(a);
-  const bBytes = enc.encode(b);
-  if (aBytes.length !== bBytes.length) return false;
-  let diff = 0;
-  for (let i = 0; i < aBytes.length; i++) {
-    diff |= aBytes[i] ^ bBytes[i];
-  }
-  return diff === 0;
-}
-
 async function isAuthorized(context: PagesContext): Promise<boolean> {
-  // 1. Valid Admin session cookie (`mad_session`)
-  const session = await getSessionFromRequest(context.request, context.env);
-  if (session && session.role === 'admin') {
+  // 1. Valid Admin session cookie (`mad_session`) or `Authorization: Bearer <AUTH_SECRET>`
+  if (await isAdminOrBearer(context.request, context.env)) {
     return true;
   }
 
-  // 2. JSON body with `{ pin: "4040" }` or `{ secret: env.AUTH_SECRET }`
+  // 2. Optional JSON body `{ secret: env.AUTH_SECRET }`
   const raw = await context.request.text();
   if (!raw.trim()) {
     return false;
@@ -53,11 +39,6 @@ async function isAuthorized(context: PagesContext): Promise<boolean> {
   const parsed = parseJsonBody<InitDbPayload>(raw);
   if (!parsed.ok) {
     return false;
-  }
-
-  const pin = typeof parsed.data.pin === 'string' ? parsed.data.pin.trim() : '';
-  if (pin && (await verifyPassword(pin, DEFAULT_ADMIN_PASSWORD_HASH))) {
-    return true;
   }
 
   const secret =
@@ -83,7 +64,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const authorized = await isAuthorized(context);
     if (!authorized) {
       return jsonResponse(
-        { error: 'Unauthorized. Provide an Admin session, PIN, or secret.' },
+        {
+          error:
+            'Unauthorized. Provide an Admin session cookie or valid Bearer AUTH_SECRET.',
+        },
         401
       );
     }
