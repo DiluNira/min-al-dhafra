@@ -4,6 +4,13 @@ Built by **Team 404: Footprint Not Found** for **Tatweer Hackathon Edition 2** (
 
 Min Al Dhafra is a zero-app QR-to-WhatsApp and Apple/Google Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
 
+## What is real and what is simulated
+
+- **Working code:** the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
+- **Simulated:** the vendors, orders, runners and WhatsApp messages in the demo are sample data. The WhatsApp replies run in a built-in simulator, with no live WhatsApp number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected; the pass is a preview.
+- **Testing so far:** no real customer orders have been placed. Two small businesses outside the team reviewed the prototype and gave concept feedback, which is stored in the database as `data_source = 'real'`. Simulated records are stored as `data_source = 'simulated'`.
+- **Not done yet:** a field test with real Al Dhafra artisan families.
+
 ## The problem at Liwa International Festival
 
 Liwa International Festival attracts more than 700,000 visitors each season, yet most artisan stalls lose contact with buyers the day the tents close. Elderly families making dukhoon, dates, ghee, sidr honey, and Al Sadu crafts in Mezaira'a, Madinat Zayed, and Liwa Oasis rarely have e-commerce storefronts or accounts with inter-emirate couriers.
@@ -16,7 +23,9 @@ When a tourist finishes a jar of dukhoon three weeks later in Dubai or Abu Dhabi
 2. **Tourist 30-day reorder:** The buyer scans the QR code or opens their wallet pass, pays in Apple Pay (no app download or account creation), and sends the reorder trigger.
 3. **Arabic WhatsApp alert for the artisan:** The backend webhook at `/api/whatsapp/webhook` sends a simple Arabic WhatsApp message to the family with their 80% payout amount and a single `[جاهز / Ready]` reply button.
 4. **Local Youth Runner pickup and QC:** Once the artisan taps `[جاهز / Ready]`, a registered local youth runner in Liwa, Mezaira'a, or Madinat Zayed gets a pickup ping, collects the parcel from the homestead, takes a packaging photo for quality control, and drops it at the regional courier hub.
-5. **Live operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard in real time and tracks the revenue split across the family, runner, and platform.
+5. **Live operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard and tracks the revenue split across the family, runner, and platform.
+
+This is the intended flow. See "What is real and what is simulated" above for which steps run today.
 
 ## 80 / 10 / 10 unit economics
 
@@ -32,7 +41,7 @@ Every reorder uses a transparent split shown per row in the operations dashboard
 
 - **Framework:** Next.js 15 (App Router, TypeScript)
 - **Styling and UI:** Tailwind CSS, Lucide React, Recharts, `qrcode.react`
-- **State for Check-in 2 MVP:** Pre-populated realistic Al Dhafra vendor and runner records persisted in browser `localStorage` (`min-al-dhafra-ops-v1`), paired with an in-memory webhook event store so zero external database setup is needed during judging
+- **Data:** Neon Serverless Postgres (`db/schema.sql`, `db/seed.sql`, `scripts/seed-neon.mjs`). If `DATABASE_URL` is not set, the app runs in demo mode with sample data stored in browser `localStorage` and an in-memory webhook event store.
 - **Messaging API:** Meta WhatsApp Business Cloud API (`v21.0`) webhook route at `src/app/api/whatsapp/webhook/route.ts`
 
 ## Local setup
@@ -112,10 +121,3 @@ This repository ships static frontend assets from `out/` alongside edge **Cloudf
    - **Wrangler CLI:** Log in with `npx wrangler login` and run `npm run deploy:pages`.
 
 Your live URL will be published at `https://min-al-dhafra.pages.dev`.
-
-## Dec 11 to Dec 14 live testing plan at Liwa International Festival
-
-- **Dec 11 (Booth onboarding and sticker print):** Print 300 waterproof QR jar stickers for three pilot *Osar Muntija* stalls across dukhoon, Khalas dates, and Al Sadu crafts. Register three local youth runners in Mezaira'a and Madinat Zayed on WhatsApp.
-- **Dec 12 (Festival buyer capture):** Place tabletop tents at the booths inviting visitors to scan and save the *Al Dhafra Taste & Experience Pass* to Apple Wallet or Google Wallet at checkout. Track pass saves per 100 booth visitors.
-- **Dec 13 (Live WhatsApp and runner dry runs):** Trigger end-to-end test orders from Abu Dhabi and Dubai numbers, time artisan `[جاهز / Ready]` response latency in Arabic, and measure youth runner pickup-to-hub turnaround with photo QC.
-- **Dec 14 (Feedback review and Check-in metrics):** Audit packaging damage rates, runner fee viability (AED 15 to 25 per parcel), and artisan comprehension of the Arabic button flow before scaling across additional Al Dhafra stalls.
