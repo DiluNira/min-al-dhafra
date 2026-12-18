@@ -470,8 +470,8 @@ function MobileWalletPassInner() {
       {/* Authentic Apple Wallet Coupon Pass Card with pointer-reactive 3D tilt & saffron-gold foil shimmer */}
       <InteractiveWalletTilt className="rounded-[28px]">
       <section className="overflow-hidden rounded-[28px] border border-[#E0A444]/45 bg-[#1C1917] text-[#FAF8F5] shadow-xl ring-1 ring-inset ring-[#E0A444]/20">
-        {/* Top Liwa Terracotta Strip */}
-        <div className="h-2 w-full bg-gradient-to-r from-[#8C2D19] via-[#C88A2E] to-[#8C2D19]" />
+        {/* Top Al Sadu 4px Woven Heritage Strip */}
+        <div aria-hidden="true" className="al-sadu-strip" />
 
         <div className="p-5 sm:p-6">
           {/* Pass Top Bar */}
@@ -494,7 +494,7 @@ function MobileWalletPassInner() {
                 </h2>
               </div>
             </div>
-            <span className="rounded-full border border-[#E0A444]/40 bg-[#141210] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#E0A444]">
+            <span className="provenance-stamp-dark bg-[#141210] text-[10px] font-semibold text-[#E0A444]">
               {serial}
             </span>
           </div>
@@ -537,7 +537,7 @@ function MobileWalletPassInner() {
               <p className="mt-0.5 font-semibold text-[#FAF8F5]">
                 {pass.location}, Al Dhafra
               </p>
-              <p className="font-mono text-[11px] text-[#B8AFA6]">
+              <p className="provenance-stamp-dark mt-1 bg-[#141210] text-[10px] font-semibold text-[#E0A444]">
                 SKU {pass.jar_sku}
               </p>
             </div>

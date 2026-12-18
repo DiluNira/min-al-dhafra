@@ -195,6 +195,52 @@ export default function EarningsPage() {
       {/* Clean RevenueChart with generous spacing */}
       <RevenueChart data={chartData} vendorName={activeVendor.name} />
 
+      {/* Why Al Dhafra Families Need This — Competitive Advantage */}
+      <section className="heritage-card overflow-hidden rounded-3xl">
+        <div aria-hidden="true" className="al-sadu-strip" />
+        <div className="p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+              Why Al Dhafra Families Need This
+            </h2>
+            <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
+              Post-Festival Retention
+            </span>
+          </div>
+
+          <div className="divide-y divide-[var(--border-hairline)] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]">
+            <div className="grid grid-cols-1 gap-1 p-4 sm:grid-cols-12 sm:items-center sm:gap-4">
+              <p className="font-semibold text-[var(--ink-primary)] sm:col-span-4 text-sm">
+                Amazon.ae / Noon / Talabat
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--ink-secondary)] sm:col-span-8 sm:text-sm">
+                High commissions, English seller portals, and no rural homestead pickup from unmarked Al Dhafra farms.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1 p-4 sm:grid-cols-12 sm:items-center sm:gap-4">
+              <p className="font-semibold text-[var(--ink-primary)] sm:col-span-4 text-sm">
+                Instagram / WhatsApp DMs
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--ink-secondary)] sm:col-span-8 sm:text-sm">
+                Lost buyers 3 weeks post-festival, manual IBAN transfers, and unbatched courier booking chaos.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-1 bg-[var(--accent-gold-soft)] p-4 sm:grid-cols-12 sm:items-center sm:gap-4">
+              <p className="font-semibold text-[#8C2D19] dark:text-[#E0A444] sm:col-span-4 text-sm">
+                Min Al Dhafra
+              </p>
+              <p className="text-xs leading-relaxed text-[var(--ink-primary)] sm:col-span-8 sm:text-sm">
+                Zero-app Arabic <span dir="rtl" lang="ar" className="font-arabic font-semibold">[جاهز / Ready]</span>,{' '}
+                <strong>80% family payout</strong>, batched Local Youth Runners creating rural youth income, and complements{' '}
+                <strong>Khalifa Fund / Sougha</strong> &amp; <strong>ADAFSA</strong> compliance.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* UAE Regulatory & Compliance Path */}
       <section className="heritage-card rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2">

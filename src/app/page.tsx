@@ -196,7 +196,8 @@ export default function HomePage() {
         {/* LEFT COLUMN (lg:col-span-7): Hero, Oasis Dispatch Corridor, 80/10/10 Split Bar, Quick Tiles */}
         <div className="space-y-6 lg:col-span-7">
           {/* 1. Active Al Dhafra Productive Family Hero Card */}
-          <StaggerList className="heritage-card rounded-3xl p-6 sm:p-7">
+          <StaggerList className="heritage-card overflow-hidden rounded-3xl p-6 pt-7 sm:p-7 sm:pt-8">
+            <div aria-hidden="true" className="al-sadu-strip absolute inset-x-0 top-0" />
             <StaggerItem>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm text-[var(--ink-secondary)]">
@@ -206,7 +207,7 @@ export default function HomePage() {
                   />
                   <span>{activeVendor.location}, Al Dhafra</span>
                   <span aria-hidden="true">·</span>
-                  <span className="font-mono text-xs text-[var(--ink-muted)]">
+                  <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
                     {activeVendor.boothCode}
                   </span>
                 </div>
@@ -494,12 +495,12 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* 4. Clean Quick-Action Navigation Tiles (StaggerList / StaggerItem) */}
-          <nav aria-label="Shop menu">
-            <StaggerList className="grid grid-cols-2 gap-3.5">
-              {MENU_TILES.map((tile, idx) => {
+          {/* 4. Editorial Hairline Navigation Rows */}
+          <nav aria-label="Shop menu" className="heritage-card overflow-hidden rounded-3xl">
+            <div className="al-sadu-strip" aria-hidden="true" />
+            <StaggerList className="divide-y divide-[var(--border-hairline)]">
+              {MENU_TILES.map((tile) => {
                 const Icon = tile.icon;
-                const isWide = idx === MENU_TILES.length - 1;
                 const badgeCount =
                   tile.href === '/orders'
                     ? activeOrdersCount
@@ -508,47 +509,41 @@ export default function HomePage() {
                     : 0;
 
                 return (
-                  <StaggerItem
-                    key={tile.href}
-                    className={isWide ? 'col-span-2' : undefined}
-                  >
+                  <StaggerItem key={tile.href}>
                     <Link
                       href={tile.href}
-                      className={`heritage-card heritage-card-interactive group relative flex h-full rounded-2xl p-4 sm:p-5 ${
-                        isWide
-                          ? 'flex-row items-center gap-4'
-                          : 'flex-col justify-between gap-3.5'
-                      }`}
+                      className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--bg-subtle)] sm:px-6"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-3.5">
                         <span
-                          className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${tile.accentClass}`}
-                        >
-                          <Icon className="h-5 w-5" strokeWidth={1.85} />
-                        </span>
+                          aria-hidden="true"
+                          className="h-7 w-[2px] shrink-0 bg-[#C88A2E]/60 transition-colors group-hover:bg-[#8C2D19] dark:bg-[#E0A444]/50 dark:group-hover:bg-[#E0A444]"
+                        />
+                        <Icon
+                          className="h-4 w-4 shrink-0 text-[#8C2D19] dark:text-[#E0A444]"
+                          strokeWidth={1.9}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-serif text-[15px] font-semibold leading-snug text-[var(--ink-primary)] sm:text-base">
+                            {tile.title}
+                          </p>
+                          <p className="truncate text-xs text-[var(--ink-secondary)]">
+                            {tile.subtitle}
+                          </p>
+                        </div>
+                      </div>
 
-                        {!isWide && badgeCount > 0 && (
-                          <span className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full bg-[#8C2D19] px-2 font-mono text-xs font-semibold text-[#FAF8F5] dark:bg-[#E0A444] dark:text-[#141210]">
-                            {badgeCount}
+                      <div className="flex shrink-0 items-center gap-2.5">
+                        {badgeCount > 0 && (
+                          <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
+                            {badgeCount} live
                           </span>
                         )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="font-serif text-base font-semibold text-[var(--ink-primary)] sm:text-lg">
-                          {tile.title}
-                        </p>
-                        <p className="mt-0.5 text-xs leading-snug text-[var(--ink-secondary)] sm:text-sm">
-                          {tile.subtitle}
-                        </p>
-                      </div>
-
-                      {isWide && (
                         <ArrowRight
-                          className="h-5 w-5 shrink-0 text-[var(--ink-muted)] transition-transform group-hover:translate-x-0.5"
+                          className="h-4 w-4 text-[var(--ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[#8C2D19] dark:group-hover:text-[#E0A444]"
                           strokeWidth={1.85}
                         />
-                      )}
+                      </div>
                     </Link>
                   </StaggerItem>
                 );
@@ -574,8 +569,8 @@ export default function HomePage() {
 
           <InteractiveWalletTilt className="rounded-[28px]">
             <section className="overflow-hidden rounded-[28px] border border-[#E0A444]/45 bg-[#1C1917] text-[#FAF8F5] shadow-xl ring-1 ring-inset ring-[#E0A444]/20">
-              {/* Top Liwa Terracotta & Saffron Gold Strip */}
-              <div className="h-2 w-full bg-gradient-to-r from-[#8C2D19] via-[#E0A444] to-[#8C2D19]" />
+              {/* Top Al Sadu 4px Woven Heritage Strip */}
+              <div aria-hidden="true" className="al-sadu-strip" />
 
               <div className="p-5">
                 {/* Pass Header */}
@@ -598,7 +593,7 @@ export default function HomePage() {
                       </p>
                     </div>
                   </div>
-                  <span className="rounded-full border border-[#E0A444]/40 bg-[#141210] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#E0A444]">
+                  <span className="provenance-stamp-dark bg-[#141210] text-[10px] font-semibold text-[#E0A444]">
                     {passSerial}
                   </span>
                 </div>
@@ -633,7 +628,7 @@ export default function HomePage() {
                       fgColor="#1C1917"
                     />
                   </div>
-                  <p className="mt-2.5 font-mono text-[11px] font-semibold text-[#8C2D19]">
+                  <p className="provenance-stamp mt-2.5 bg-white text-[10px] font-semibold text-[#8C2D19]">
                     {passSerial} · {activeVendor.featuredProduct.sku}
                   </p>
                   <p className="mt-0.5 text-[10px] text-[#574E46]">

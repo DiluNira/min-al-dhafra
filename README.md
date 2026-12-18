@@ -35,6 +35,14 @@ Min Al Dhafra cleanly separates the **Product Revenue Split** from **Buyer-Paid 
 - **AED 25–30 at checkout** (or **free above AED 300**) paid directly by the buyer for **Aramex / Emirates Post / Quiqup** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
 - Courier shipping is strictly ring-fenced from the AED 15 platform share.
 
+## Why Al Dhafra Families Need This
+
+| Alternative | Why It Falls Short in Al Dhafra |
+| --- | --- |
+| **Amazon.ae / Noon / Talabat** | High commissions, English-only seller portals, and no rural homestead pickup from Liwa/Madinat Zayed |
+| **Instagram / WhatsApp DMs** | Buyers lost 3 weeks post-festival, manual IBAN chase, and ad-hoc courier chaos |
+| **Min Al Dhafra** | Zero-app Arabic `[جاهز / Ready]`, **80% direct family payout**, batched Local Youth Runners creating rural youth income, and complements **Khalifa Fund / Sougha** & **ADAFSA** compliance |
+
 ## UAE Compliance & Scale Path
 
 - **Licensed Productive Families:** Vendor onboarding anchors to existing licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.

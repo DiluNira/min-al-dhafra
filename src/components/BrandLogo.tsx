@@ -22,6 +22,10 @@ const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg' | 'xl', string> = {
   xl: 'h-24 w-24',
 };
 
+function toWebp(src: string): string {
+  return src.replace(/\.png$/i, '.webp');
+}
+
 export function BrandLogo({
   mode = 'auto',
   size = 'md',
@@ -38,13 +42,16 @@ export function BrandLogo({
       <span
         className={`relative inline-flex shrink-0 items-center justify-center bg-[#FFFFFF] ${sizeClass} ${frameClass} ${className}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={BRAND_ASSETS.lightModeLogoSrc}
-          alt={BRAND_ASSETS.wordmarkEn}
-          className="h-full w-full object-contain"
-          decoding="async"
-        />
+        <picture className="h-full w-full">
+          <source srcSet={toWebp(BRAND_ASSETS.lightModeLogoSrc)} type="image/webp" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={BRAND_ASSETS.lightModeLogoSrc}
+            alt={BRAND_ASSETS.wordmarkEn}
+            className="h-full w-full object-contain"
+            decoding="async"
+          />
+        </picture>
       </span>
     );
   }
@@ -54,13 +61,16 @@ export function BrandLogo({
       <span
         className={`relative inline-flex shrink-0 items-center justify-center bg-[#141210] ${sizeClass} ${frameClass} ${className}`}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={BRAND_ASSETS.darkModeLogoSrc}
-          alt={BRAND_ASSETS.wordmarkEn}
-          className="h-full w-full object-contain"
-          decoding="async"
-        />
+        <picture className="h-full w-full">
+          <source srcSet={toWebp(BRAND_ASSETS.darkModeLogoSrc)} type="image/webp" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={BRAND_ASSETS.darkModeLogoSrc}
+            alt={BRAND_ASSETS.wordmarkEn}
+            className="h-full w-full object-contain"
+            decoding="async"
+          />
+        </picture>
       </span>
     );
   }
@@ -69,20 +79,26 @@ export function BrandLogo({
     <span
       className={`relative inline-flex shrink-0 items-center justify-center bg-[#FFFFFF] dark:bg-[#141210] ${sizeClass} ${frameClass} ${className}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={BRAND_ASSETS.lightModeLogoSrc}
-        alt={BRAND_ASSETS.wordmarkEn}
-        className="block h-full w-full object-contain dark:hidden"
-        decoding="async"
-      />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={BRAND_ASSETS.darkModeLogoSrc}
-        alt={BRAND_ASSETS.wordmarkEn}
-        className="hidden h-full w-full object-contain dark:block"
-        decoding="async"
-      />
+      <picture className="block h-full w-full dark:hidden">
+        <source srcSet={toWebp(BRAND_ASSETS.lightModeLogoSrc)} type="image/webp" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={BRAND_ASSETS.lightModeLogoSrc}
+          alt={BRAND_ASSETS.wordmarkEn}
+          className="h-full w-full object-contain"
+          decoding="async"
+        />
+      </picture>
+      <picture className="hidden h-full w-full dark:block">
+        <source srcSet={toWebp(BRAND_ASSETS.darkModeLogoSrc)} type="image/webp" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={BRAND_ASSETS.darkModeLogoSrc}
+          alt={BRAND_ASSETS.wordmarkEn}
+          className="h-full w-full object-contain"
+          decoding="async"
+        />
+      </picture>
     </span>
   );
 }
