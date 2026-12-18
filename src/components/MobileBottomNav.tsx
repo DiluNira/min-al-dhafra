@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Bike, Home, MessageSquare, Package, QrCode } from 'lucide-react';
 import { useVendorStore } from '@/context/VendorStoreContext';
+import { SlidingTabPill } from './MotionPrimitives';
 
 const MOBILE_NAV = [
   { href: '/', label: 'Home', icon: Home },
@@ -41,16 +42,26 @@ export function MobileBottomNav() {
             <Link
               key={href}
               href={href}
-              data-active={active ? 'true' : undefined}
-              className="mad-btn mad-btn-ghost relative min-h-[56px] flex-col gap-1 rounded-xl px-1 py-1.5 text-[11px]"
+              aria-current={active ? 'page' : undefined}
+              className={`mad-btn relative min-h-[56px] flex-col gap-1 rounded-xl px-1 py-1.5 text-[11px] ${
+                active
+                  ? 'text-[#8C2D19] dark:text-[#E0A444]'
+                  : 'text-[var(--ink-secondary)]'
+              }`}
             >
               {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0.5 h-[2.5px] w-7 rounded-full bg-[#C88A2E] dark:bg-[#E0A444]"
-                />
+                <>
+                  <SlidingTabPill
+                    layoutId="mobile-nav-active-bg"
+                    className="absolute inset-0 rounded-xl border border-[var(--border-strong)] bg-[var(--accent-gold-soft)]"
+                  />
+                  <SlidingTabPill
+                    layoutId="mobile-nav-active-bar"
+                    className="absolute top-0.5 z-10 h-[3px] w-7 rounded-full bg-[#C88A2E] dark:bg-[#E0A444]"
+                  />
+                </>
               )}
-              <span className="relative">
+              <span className="relative z-10">
                 <Icon className="h-5 w-5" strokeWidth={active ? 2.1 : 1.75} />
                 {badgeCount > 0 && (
                   <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#8C2D19] px-1 font-mono text-[10px] font-semibold text-[#FAF8F5] dark:bg-[#E0A444] dark:text-[#141210]">
@@ -58,7 +69,9 @@ export function MobileBottomNav() {
                   </span>
                 )}
               </span>
-              <span className="truncate font-medium leading-none">{label}</span>
+              <span className="relative z-10 truncate font-medium leading-none">
+                {label}
+              </span>
             </Link>
           );
         })}

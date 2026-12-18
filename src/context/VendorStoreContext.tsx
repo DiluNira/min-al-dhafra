@@ -64,6 +64,7 @@ interface ApiVendorRecord {
   whatsapp_number?: string;
   jar_sku?: string;
   pass_prefix?: string;
+  data_source?: string;
 }
 
 interface ApiOrderRecord {
@@ -90,6 +91,8 @@ interface ApiOrderRecord {
   created_at?: string;
   updatedAt?: string;
   updated_at?: string;
+  dataSource?: string;
+  data_source?: string;
 }
 
 interface VendorStoreValue {
@@ -128,6 +131,8 @@ interface VendorStoreValue {
   chartData: WeeklyRevenuePoint[];
   theme: ThemeMode;
   toggleTheme: () => void;
+  showTestData: boolean;
+  toggleShowTestData: () => void;
   selectVendor: (vendorId: string) => void;
   resetDemo: () => void;
   simulateReorder: () => Promise<void>;
@@ -380,6 +385,7 @@ export function VendorStoreProvider({
   const [pipelineFilter, setPipelineFilter] = useState<PipelineFilter>('ALL');
   const [inspectedOrderId, setInspectedOrderId] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>('light');
+  const [showTestData, setShowTestData] = useState<boolean>(false);
 
   const hydratedRef = useRef<boolean>(false);
 
@@ -387,6 +393,10 @@ export function VendorStoreProvider({
   useEffect(() => {
     const isDark = document.documentElement.classList.contains('dark');
     setTheme(isDark ? 'dark' : 'light');
+  }, []);
+
+  const toggleShowTestData = useCallback(() => {
+    setShowTestData((prev) => !prev);
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -511,12 +521,15 @@ export function VendorStoreProvider({
 
   useEffect(() => {
     void refreshAuth();
+  }, [refreshAuth]);
 
+  useEffect(() => {
     const hydrateBackendData = async () => {
       try {
+        const suffix = showTestData ? '?includeTest=1' : '';
         const [vendorsRes, ordersRes] = await Promise.all([
-          fetch('/api/vendors', { cache: 'no-store' }),
-          fetch('/api/orders', { cache: 'no-store' }),
+          fetch(`/api/vendors${suffix}`, { cache: 'no-store' }),
+          fetch(`/api/orders${suffix}`, { cache: 'no-store' }),
         ]);
 
         if (vendorsRes.ok) {
@@ -526,7 +539,14 @@ export function VendorStoreProvider({
           };
           if (vData.database) setDatabaseMode(vData.database);
           if (Array.isArray(vData.vendors) && vData.vendors.length > 0) {
-            setVendors(mergeApiVendors(vData.vendors));
+            const visibleVendors = showTestData
+              ? vData.vendors
+              : vData.vendors.filter((v) => v.data_source !== 'test');
+            const merged = mergeApiVendors(visibleVendors);
+            setVendors(merged);
+            setSelectedVendorId((prev) =>
+              merged.some((v) => v.id === prev) ? prev : merged[0]?.id ?? VENDORS[0].id
+            );
           }
         }
 
@@ -542,7 +562,12 @@ export function VendorStoreProvider({
             Array.isArray(oData.orders) &&
             oData.orders.length > 0
           ) {
-            setOrders(oData.orders.map(mapApiOrderToUi));
+            const visibleOrders = showTestData
+              ? oData.orders
+              : oData.orders.filter(
+                  (o) => (o.dataSource ?? o.data_source) !== 'test'
+                );
+            setOrders(visibleOrders.map(mapApiOrderToUi));
           }
         }
       } catch {
@@ -551,7 +576,7 @@ export function VendorStoreProvider({
     };
 
     void hydrateBackendData();
-  }, [refreshAuth]);
+  }, [showTestData]);
 
   // Persist ops store to localStorage
   useEffect(() => {
@@ -1193,6 +1218,8 @@ export function VendorStoreProvider({
     chartData,
     theme,
     toggleTheme,
+    showTestData,
+    toggleShowTestData,
     selectVendor,
     resetDemo,
     simulateReorder,

@@ -1,8 +1,11 @@
-import { getDb, type PagesEnv } from '../../_lib/db';
-
-interface PagesContext {
-  env: PagesEnv;
-}
+import { isAuthenticatedOrBearer } from '../../_lib/auth';
+import {
+  getDb,
+  jsonResponse,
+  maskPhone,
+  optionsResponse,
+  type PagesContext,
+} from '../../_lib/db';
 
 interface WebhookEventRecord {
   id: string;
@@ -15,35 +18,21 @@ interface WebhookEventRecord {
   mediaId?: string;
 }
 
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'X-Content-Type-Options': 'nosniff',
-  'Cache-Control': 'no-store',
-};
-
 const globalCfStore = globalThis as typeof globalThis & {
   __minAlDhafraCfWebhookEvents?: WebhookEventRecord[];
 };
 
-function jsonResponse(
-  body: unknown,
-  status = 200,
-  extraHeaders?: Record<string, string>
-): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS,
-      ...extraHeaders,
-    },
-  });
+function maskEvent(event: WebhookEventRecord): WebhookEventRecord {
+  return {
+    ...event,
+    from:
+      event.from && event.from !== 'unknown' ? maskPhone(event.from) : 'unknown',
+    summary: event.summary.replace(/\+?\d{9,15}/g, (match) => maskPhone(match)),
+  };
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return new Response(null, { status: 204, headers: CORS_HEADERS });
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('GET, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -52,6 +41,10 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       context.env.WHATSAPP_ACCESS_TOKEN || context.env.WHATSAPP_TOKEN;
     const isLive = Boolean(token && context.env.WHATSAPP_PHONE_NUMBER_ID);
     const sql = getDb(context.env);
+    const authenticated = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
 
     let events: WebhookEventRecord[] = [];
 
@@ -94,20 +87,36 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         : [];
     }
 
-    return jsonResponse({
-      connected: true,
-      runtime: 'cloudflare-pages-functions',
-      mode: isLive ? 'live' : 'sandbox',
-      database: sql ? 'neon_live' : 'demo_fallback',
-      events,
-    });
+    const safeEvents = authenticated ? events : events.map(maskEvent);
+
+    return jsonResponse(
+      {
+        connected: true,
+        runtime: 'cloudflare-pages-functions',
+        mode: isLive ? 'live' : 'sandbox',
+        database: sql ? 'neon_live' : 'demo_fallback',
+        authenticated,
+        events: safeEvents,
+      },
+      200,
+      { 'Access-Control-Allow-Methods': 'GET, OPTIONS' },
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Internal server error' }, 500);
+    return jsonResponse(
+      { error: 'Internal server error' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return jsonResponse({ error: 'Method not allowed' }, 405, {
-    Allow: 'GET, OPTIONS',
-  });
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return jsonResponse(
+    { error: 'Method not allowed' },
+    405,
+    { Allow: 'GET, OPTIONS', 'Access-Control-Allow-Methods': 'GET, OPTIONS' },
+    context?.request
+  );
 }

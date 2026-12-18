@@ -1,5 +1,10 @@
-export const DEFAULT_ADMIN_WHATSAPP_NUMBER = '+971 56 936 6806';
-export const DEFAULT_ADMIN_WHATSAPP_DIGITS = '971569366806';
+const CONFIGURED_PUBLIC_WHATSAPP =
+  process.env.NEXT_PUBLIC_ADMIN_WHATSAPP?.trim() || '+971 50 000 0000';
+
+export const DEFAULT_ADMIN_WHATSAPP_NUMBER = CONFIGURED_PUBLIC_WHATSAPP;
+export const DEFAULT_ADMIN_WHATSAPP_DIGITS =
+  CONFIGURED_PUBLIC_WHATSAPP.replace(/[^0-9]/g, '').slice(0, 15) ||
+  '971500000000';
 
 export function normalizeWhatsAppNumber(
   input: string | undefined | null,

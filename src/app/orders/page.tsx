@@ -7,6 +7,11 @@ import {
   MessageCircle,
   Package,
 } from 'lucide-react';
+import {
+  SlidingTabPill,
+  StaggerItem,
+  StaggerList,
+} from '@/components/MotionPrimitives';
 import { useVendorStore } from '@/context/VendorStoreContext';
 import { Order, OrderStage } from '@/lib/types';
 import { buildWhatsAppDeepLink } from '@/lib/whatsapp-client';
@@ -52,6 +57,8 @@ export default function OrdersPage() {
     activeWhatsAppNumber,
     setInspectedOrderId,
     advanceOrder,
+    showTestData,
+    toggleShowTestData,
   } = useVendorStore();
 
   const [filter, setFilter] = useState<SimpleOrderFilter>('ALL');
@@ -85,16 +92,28 @@ export default function OrdersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
-          Orders
-        </h1>
-        <p className="mt-1 text-base text-[var(--ink-secondary)]">
-          {activeVendor.name}
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
+            Orders
+          </h1>
+          <p className="mt-1 text-base text-[var(--ink-secondary)]">
+            {activeVendor.name}
+          </p>
+        </div>
+
+        <label className="inline-flex cursor-pointer items-center gap-2.5 self-start rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink-secondary)] sm:self-auto">
+          <input
+            type="checkbox"
+            checked={showTestData}
+            onChange={toggleShowTestData}
+            className="h-4 w-4 accent-[#8C2D19]"
+          />
+          <span>Show Concept Reviewers / Test Data</span>
+        </label>
       </div>
 
-      {/* Simple 3-pill filter */}
+      {/* Simple 3-pill filter with SlidingTabPill */}
       <div
         role="tablist"
         aria-label="Filter orders"
@@ -109,13 +128,21 @@ export default function OrdersPage() {
               role="tab"
               aria-selected={isSelected}
               onClick={() => setFilter(option.key)}
-              className={`mad-btn min-h-[48px] rounded-xl px-3 text-sm sm:text-base ${
-                isSelected ? 'mad-btn-primary' : 'mad-btn-ghost'
+              className={`mad-btn relative min-h-[48px] rounded-xl px-3 text-sm sm:text-base ${
+                isSelected
+                  ? 'text-[#FAF8F5]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              <span>{option.label}</span>
+              {isSelected && (
+                <SlidingTabPill
+                  layoutId="orders-filter-active-pill"
+                  className="absolute inset-0 rounded-xl border border-[#C88A2E] bg-gradient-to-b from-[#8C2D19] to-[#762312] shadow-sm dark:border-[#E0A444] dark:from-[#B8432A] dark:to-[#9B3620]"
+                />
+              )}
+              <span className="relative z-10">{option.label}</span>
               <span
-                className={`font-mono text-xs ${
+                className={`relative z-10 font-mono text-xs ${
                   isSelected ? 'text-[#FAF8F5]/90' : 'text-[var(--ink-muted)]'
                 }`}
               >
@@ -126,7 +153,7 @@ export default function OrdersPage() {
         })}
       </div>
 
-      {/* Clean vertical stack of spacious order cards */}
+      {/* Clean vertical stack of spacious order cards with StaggerList */}
       {filteredOrders.length === 0 ? (
         <section className="heritage-card rounded-3xl p-8 text-center">
           <Package
@@ -141,7 +168,7 @@ export default function OrdersPage() {
           </p>
         </section>
       ) : (
-        <div className="space-y-4">
+        <StaggerList key={filter} className="space-y-4">
           {filteredOrders.map((order) => {
             const status = getFriendlyStatus(order.stage);
             const needsPacking =
@@ -149,72 +176,71 @@ export default function OrdersPage() {
             const readyForRunner = order.stage === 'VENDOR_READY';
 
             return (
-              <article
-                key={order.id}
-                className="heritage-card rounded-3xl p-5 sm:p-6"
-              >
-                {/* Top row: Status Badge + Price */}
-                <div className="flex items-center justify-between gap-3">
-                  <span
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold ${status.badgeClass}`}
-                  >
-                    {status.label}
-                  </span>
-                  <span className="font-serif text-2xl font-bold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
-                    AED {order.totalAed}
-                  </span>
-                </div>
+              <StaggerItem key={order.id}>
+                <article className="heritage-card rounded-3xl p-5 sm:p-6">
+                  {/* Top row: Status Badge + Price */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-3 py-1 text-sm font-semibold ${status.badgeClass}`}
+                    >
+                      {status.label}
+                    </span>
+                    <span className="font-serif text-2xl font-bold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
+                      AED {order.totalAed}
+                    </span>
+                  </div>
 
-                {/* Customer & Item */}
-                <div className="mt-4">
-                  <p className="text-sm font-medium text-[var(--ink-muted)]">
-                    Customer in {order.touristCity} · {order.id}
-                  </p>
-                  <h2 className="mt-1 text-lg font-semibold leading-snug text-[var(--ink-primary)]">
-                    {order.items}
-                  </h2>
-                </div>
+                  {/* Customer & Item */}
+                  <div className="mt-4">
+                    <p className="text-sm font-medium text-[var(--ink-muted)]">
+                      Customer in {order.touristCity} · {order.id}
+                    </p>
+                    <h2 className="mt-1 text-lg font-semibold leading-snug text-[var(--ink-primary)]">
+                      {order.items}
+                    </h2>
+                  </div>
 
-                {/* Clear Primary Action + Details */}
-                <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-                  {needsPacking && (
+                  {/* Clear Primary Action + Details */}
+                  <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+                    {needsPacking && (
+                      <button
+                        type="button"
+                        onClick={() => advanceOrder(order.id, 'VENDOR_READY')}
+                        className="mad-btn mad-btn-primary min-h-[52px] flex-1 rounded-2xl px-5 text-base"
+                      >
+                        <CheckCircle2 className="h-5 w-5" strokeWidth={2} />
+                        <span>Mark Ready</span>
+                      </button>
+                    )}
+
+                    {readyForRunner && (
+                      <a
+                        href={buildRunnerWhatsAppUrl(order)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mad-btn mad-btn-whatsapp min-h-[52px] flex-1 rounded-2xl px-5 text-base"
+                      >
+                        <MessageCircle className="h-5 w-5" strokeWidth={2} />
+                        <span>Call Runner</span>
+                      </a>
+                    )}
+
                     <button
                       type="button"
-                      onClick={() => advanceOrder(order.id, 'VENDOR_READY')}
-                      className="mad-btn mad-btn-primary min-h-[52px] flex-1 rounded-2xl px-5 text-base"
+                      onClick={() => setInspectedOrderId(order.id)}
+                      className={`mad-btn mad-btn-secondary min-h-[52px] rounded-2xl px-5 text-base ${
+                        order.stage === 'DISPATCHED' ? 'w-full' : 'sm:w-auto'
+                      }`}
                     >
-                      <CheckCircle2 className="h-5 w-5" strokeWidth={2} />
-                      <span>Mark Ready</span>
+                      <span>Details</span>
+                      <ChevronRight className="h-4 w-4" strokeWidth={2} />
                     </button>
-                  )}
-
-                  {readyForRunner && (
-                    <a
-                      href={buildRunnerWhatsAppUrl(order)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mad-btn mad-btn-whatsapp min-h-[52px] flex-1 rounded-2xl px-5 text-base"
-                    >
-                      <MessageCircle className="h-5 w-5" strokeWidth={2} />
-                      <span>Call Runner</span>
-                    </a>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setInspectedOrderId(order.id)}
-                    className={`mad-btn mad-btn-secondary min-h-[52px] rounded-2xl px-5 text-base ${
-                      order.stage === 'DISPATCHED' ? 'w-full' : 'sm:w-auto'
-                    }`}
-                  >
-                    <span>Details</span>
-                    <ChevronRight className="h-4 w-4" strokeWidth={2} />
-                  </button>
-                </div>
-              </article>
+                  </div>
+                </article>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerList>
       )}
     </div>
   );

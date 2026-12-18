@@ -4,6 +4,7 @@ import {
   timingSafeStringEqual,
 } from '../../_lib/auth';
 import {
+  getAdminWhatsAppNumber,
   getDb,
   jsonResponse,
   methodNotAllowed,
@@ -55,8 +56,8 @@ async function isAuthorized(context: PagesContext): Promise<boolean> {
   return false;
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('POST, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('POST, OPTIONS', context?.request);
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
@@ -93,7 +94,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         arabic_name TEXT NOT NULL DEFAULT '',
         category TEXT NOT NULL DEFAULT 'Heritage Goods',
         location TEXT NOT NULL DEFAULT 'Al Dhafra',
-        whatsapp_number TEXT NOT NULL DEFAULT '+971569366806',
+        whatsapp_number TEXT NOT NULL DEFAULT '+971500000000',
         jar_sku TEXT NOT NULL DEFAULT '',
         pass_prefix TEXT NOT NULL DEFAULT '',
         data_source TEXT NOT NULL DEFAULT 'real' CHECK (data_source IN ('real', 'test', 'simulated')),
@@ -169,13 +170,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     await sql`CREATE INDEX IF NOT EXISTS idx_users_phone ON users (phone)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_users_email ON users (email)`;
 
+    const adminPhone = getAdminWhatsAppNumber(context.env);
+
     // 3. Idempotent baseline seed inserts (ON CONFLICT DO NOTHING)
     await sql`
       INSERT INTO vendors (id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source)
       VALUES
-        ('umm-saeed', 'Umm Saeed''s Liwa Kitchen', 'مطبخ أم سعيد في ليوا', 'Dukhoon & Khalas Dates', 'Mezaira''a', '+971569366806', 'LIF-B14-DUK', 'MAD-2026-0142', 'simulated'),
-        ('um-rashid', 'Um Rashid''s Sadu Loom', 'نول أم راشد للسدو', 'Al Sadu Crafts', 'Madinat Zayed', '+971569366806', 'LIF-C07-SAD', 'MAD-2026-0098', 'simulated'),
-        ('abu-hamdan', 'Al Dhafra Desert Apiary', 'منحل صحراء الظفرة', 'Sidr Honey & Ghee', 'Liwa Oasis', '+971569366806', 'LIF-A19-HNY', 'MAD-2026-0116', 'simulated')
+        ('umm-saeed', 'Umm Saeed''s Liwa Kitchen', 'مطبخ أم سعيد في ليوا', 'Dukhoon & Khalas Dates', 'Mezaira''a', ${adminPhone}, 'LIF-B14-DUK', 'MAD-2026-0142', 'simulated'),
+        ('um-rashid', 'Um Rashid''s Sadu Loom', 'نول أم راشد للسدو', 'Al Sadu Crafts', 'Madinat Zayed', ${adminPhone}, 'LIF-C07-SAD', 'MAD-2026-0098', 'simulated'),
+        ('abu-hamdan', 'Al Dhafra Desert Apiary', 'منحل صحراء الظفرة', 'Sidr Honey & Ghee', 'Liwa Oasis', ${adminPhone}, 'LIF-A19-HNY', 'MAD-2026-0116', 'simulated')
       ON CONFLICT (id) DO NOTHING
     `;
 
@@ -184,7 +187,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       VALUES (
         'usr-admin-dhafra',
         'Al Dhafra Ops Admin',
-        '+971569366806',
+        ${adminPhone},
         'admin@minaldhafra.ae',
         ${DEFAULT_ADMIN_PASSWORD_HASH},
         'admin',
@@ -257,6 +260,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('POST, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('POST, OPTIONS', context?.request);
 }

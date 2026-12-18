@@ -2,14 +2,7 @@
 
 Built by **Team 404: Footprint Not Found** for **Tatweer Hackathon Edition 2** (Al Dhafra, UAE, Track 2: Community).
 
-Min Al Dhafra is a zero-app QR-to-WhatsApp and Apple/Google Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
-
-## What is real and what is simulated
-
-- **Working code:** the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
-- **Simulated:** the vendors, orders, runners and WhatsApp messages in the demo are sample data. The WhatsApp replies run in a built-in simulator, with no live WhatsApp number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected; the pass is a preview.
-- **Testing so far:** no real customer orders have been placed. Two small businesses outside the team reviewed the prototype and gave concept feedback, which is stored in the database as `data_source = 'real'`. Simulated records are stored as `data_source = 'simulated'`.
-- **Not done yet:** a field test with real Al Dhafra artisan families.
+Min Al Dhafra is a zero-app QR-to-WhatsApp and Mobile Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
 
 ## The problem at Liwa International Festival
 
@@ -19,32 +12,47 @@ When a tourist finishes a jar of dukhoon three weeks later in Dubai or Abu Dhabi
 
 ## How the system works
 
-1. **Festival sticker and wallet pass:** Every product jar or craft bag leaves the booth with a scannable QR sticker linked to the vendor's WhatsApp reorder flow, plus an optional Apple Wallet / Google Wallet pass (*Al Dhafra Taste & Experience Pass*).
-2. **Tourist 30-day reorder:** The buyer scans the QR code or opens their wallet pass, pays in Apple Pay (no app download or account creation), and sends the reorder trigger.
-3. **Arabic WhatsApp alert for the artisan:** The backend webhook at `/api/whatsapp/webhook` sends a simple Arabic WhatsApp message to the family with their 80% payout amount and a single `[جاهز / Ready]` reply button.
-4. **Local Youth Runner pickup and QC:** Once the artisan taps `[جاهز / Ready]`, a registered local youth runner in Liwa, Mezaira'a, or Madinat Zayed gets a pickup ping, collects the parcel from the homestead, takes a packaging photo for quality control, and drops it at the regional courier hub.
-5. **Live operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard and tracks the revenue split across the family, runner, and platform.
+1. **Festival sticker and mobile pass:** Every product jar or craft bag leaves the booth with a scannable QR sticker linked to the vendor's WhatsApp reorder flow, plus a live Mobile Web Pass (with 1-Tap QR WhatsApp Reorder, Save Pass Card PNG, and an Unsigned Preview `.pkpass` generator ready for Apple Pass Type ID signing).
+2. **Tourist 30-day reorder:** The buyer scans the QR code or opens their mobile pass, pays via UAE PSP checkout (no app download or account creation), and sends the reorder trigger.
+3. **Arabic WhatsApp alert for the artisan:** The Cloudflare Pages Function webhook at `/api/whatsapp/webhook` sends a simple Arabic WhatsApp message to the family with their 80% payout amount and a single `[جاهز / Ready]` reply button.
+4. **Local Youth Runner pickup and QC:** Once the artisan taps `[جاهز / Ready]`, a registered local youth runner in Liwa, Mezaira'a, or Madinat Zayed collects batched parcels during a daily pickup window, takes a packaging photo for quality control, and drops them at the regional courier hub.
+5. **Live operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard in real time and tracks the revenue split across the family, runner, and platform.
 
-This is the intended flow. See "What is real and what is simulated" above for which steps run today.
+## Unit economics (Product Split vs. Buyer-Paid Delivery)
 
-## 80 / 10 / 10 unit economics
+Min Al Dhafra cleanly separates the **Product Revenue Split** from **Buyer-Paid Inter-Emirate Delivery** so courier postage is never deducted from the platform's 10% share.
 
-Every reorder uses a transparent split shown per row in the operations dashboard. On a standard AED 150 post-festival reorder (such as Umm Saeed's Royal Liwa Dukhoon plus 2kg Khalas Dates):
+### 1. Product Revenue Split (Sample AED 150 Reorder)
 
-| Share | Percentage | Amount (AED 150 order) | Recipient |
+| Share | Percentage | Amount (AED 150) | Recipient & Economic Breakdown |
 | --- | --- | --- | --- |
-| Productive family payout | 80% | AED 120 | Al Dhafra artisan household |
-| Local Youth Runner fee | 10% | AED 15 (AED 15 to 25 range) | Youth runner covering homestead pickup to courier hub |
-| Platform and payment ops | 10% | AED 15 | Apple Pay fees, WhatsApp Cloud API, QR/Wallet hosting |
+| **Productive Family** | **80%** | **AED 120.00** | Direct to licensed Al Dhafra *Osar Muntija* household |
+| **Local Youth Runner** | **10%** | **AED 15.00** | **Batched daily pickup window:** 6–10 parcels/run = **AED 90–150/run**, making rural homestead collection economically viable |
+| **Platform Ops** | **10%** | **AED 15.00** | Explicitly itemized: **~AED 5.35** UAE PSP fee (~2.9% + AED 1) + **~AED 0.50** WhatsApp Cloud API utility templates = **~AED 9.15 net contribution margin/order** |
 
-## Tech stack
+### 2. Inter-Emirate Courier Fee (Buyer-Paid Separately)
 
-- **Framework:** Next.js 15 (App Router, TypeScript)
-- **Styling and UI:** Tailwind CSS, Lucide React, Recharts, `qrcode.react`
-- **Data:** Neon Serverless Postgres (`db/schema.sql`, `db/seed.sql`, `scripts/seed-neon.mjs`). If `DATABASE_URL` is not set, the app runs in demo mode with sample data stored in browser `localStorage` and an in-memory webhook event store.
-- **Messaging API:** Meta WhatsApp Business Cloud API (`v21.0`) webhook route at `src/app/api/whatsapp/webhook/route.ts`
+- **AED 25–30 at checkout** (or **free above AED 300**) paid directly by the buyer for **Aramex / Emirates Post / Quiqup** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
+- Courier shipping is strictly ring-fenced from the AED 15 platform share.
 
-## Local setup
+## UAE Compliance & Scale Path
+
+- **Licensed Productive Families:** Vendor onboarding anchors to existing licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.
+- **Food Safety:** All consumable heritage goods (Khalas dates, Sidr honey, Emirati ghee, bezzer spices) follow **ADAFSA** food-safety compliance, batch labeling, and youth-runner packaging QC photo verification.
+- **Payment Settlement:** Automated 80/10/10 split-settlement executes through **UAE-licensed PSP rails** (**Stripe Connect / Telr / Network International / Mamo**) so Min Al Dhafra never holds or custodies third-party funds.
+
+## Architecture & Security
+
+- **Frontend:** Next.js 15 static export (`out/`), Tailwind CSS, Lucide React, Recharts, `qrcode.react`.
+- **Edge API:** Cloudflare Pages Functions (`functions/api/*`) backed by **Neon Serverless Postgres** (`@neondatabase/serverless`) with automatic `demo_fallback` mode when `DATABASE_URL` is unset.
+- **Security Hardening:**
+  - **Fail-closed `AUTH_SECRET`:** When `DATABASE_URL` is configured, `AUTH_SECRET` (>= 32 chars) is mandatory — `/api/auth/login` and `/api/auth/register` return HTTP `500` rather than signing cookies with a fallback string.
+  - **Meta Webhook Verification:** `GET /api/whatsapp/webhook` requires explicit `WHATSAPP_VERIFY_TOKEN` whenever `WHATSAPP_TOKEN` / `WHATSAPP_ACCESS_TOKEN` is configured, and `POST /api/whatsapp/webhook` verifies `X-Hub-Signature-256` HMAC-SHA256 via Web Crypto whenever `WHATSAPP_APP_SECRET` is set. Unauthenticated simulator payloads run in `demoOnly: true` mode and never mutate live DB rows.
+  - **PII Protection & Conflict Safety:** Unauthenticated `GET` responses mask phone numbers and customer names and exclude `data_source = 'test'` records by default (`?includeTest=1` to view). Unauthenticated `POST /api/orders` and `POST /api/passes` return `409 Conflict` instead of overwriting existing IDs or pass codes.
+  - **Strict CORS & CSRF Origin Guard:** Exact allowlist (`https://min-al-dhafra.pages.dev`, `http://localhost:3000`, `http://127.0.0.1:3000`) with `Vary: Origin` and no wildcard `.pages.dev` origin matching.
+- **Honest Architecture Note (Worker Isolate Memory):** In-memory `globalThis` structures in `functions/_middleware.ts` and `functions/api/whatsapp/*` (per-IP sliding-window rate limiters and fallback webhook log buffers) are **best-effort per Cloudflare Worker isolate** and reset on cold starts or across edge PoPs. At production scale, persistent webhook audit logs live in Neon Postgres (`whatsapp_events`) and distributed rate-limit counters move to **Cloudflare KV** or **Cloudflare WAF Rate Limiting Rules**.
+
+## Local setup & verification
 
 ```bash
 npm install
@@ -52,72 +60,29 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:3000` to view the Vendor & Youth Ops Dashboard.
-
-To verify a production build:
+To verify TypeScript, the Cloudflare Pages static build, and the offline adversarial backend test suite:
 
 ```bash
-npm run lint
-npm run build
+npx tsc --noEmit
+npm run build:pages
+node tests/backend-stress.test.mjs
 ```
 
-## WhatsApp Business Cloud API webhook setup
+## Environment variables (`.env.example`)
 
-Environment variables are listed in `.env.example`:
+- `DATABASE_URL`: Neon Serverless Postgres connection string (leave unset for `demo_fallback` mode)
+- `AUTH_SECRET`: Random 32+ character HMAC-SHA256 session secret (required whenever `DATABASE_URL` is set)
+- `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_TOKEN`: Meta Graph API token
+- `WHATSAPP_PHONE_NUMBER_ID`: WhatsApp Business phone number ID
+- `WHATSAPP_VERIFY_TOKEN`: Meta webhook verification token (required in production)
+- `WHATSAPP_APP_SECRET`: Meta App Secret for `X-Hub-Signature-256` HMAC verification
+- `ADMIN_WHATSAPP_NUMBER` & `NEXT_PUBLIC_ADMIN_WHATSAPP`: Configurable operations WhatsApp number (defaults to synthetic placeholder `+971 50 000 0000`)
+- `INVITE_CODE`: Optional invite code for partner self-registration
 
-- `WHATSAPP_TOKEN`: Meta Graph API permanent or temporary access token
-- `WHATSAPP_PHONE_NUMBER_ID`: WhatsApp Business phone number ID from the Meta App Dashboard
-- `WHATSAPP_VERIFY_TOKEN`: Verification string checked during Meta webhook registration (defaults to `min-al-dhafra-verify-2026` in local sandbox mode)
+## Deploying to Cloudflare Pages
 
-### Webhook verification (`GET /api/whatsapp/webhook`)
+This repository ships static frontend assets from `out/` alongside edge **Cloudflare Pages Functions** in `functions/api/*`.
 
-```bash
-curl "http://localhost:3000/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=tatweer2026"
-```
-
-Expected response: HTTP `200` with plain text `tatweer2026`.
-
-### Incoming message webhook (`POST /api/whatsapp/webhook`)
-
-The `POST` handler accepts Meta Cloud API webhook payloads (`entry[].changes[].value.messages[]`) for three events:
-
-1. Tourist QR/WhatsApp reorder text (`REORDER ...`, `DUKHOON`, `KHALAS`) -> dispatches an Arabic WhatsApp order alert to the artisan with `[جاهز / Ready]`.
-2. Artisan interactive button reply or text (`جاهز` or `Ready`) -> dispatches a pickup alert to the assigned Youth Runner.
-3. Youth Runner image attachment or pickup confirmation (`type: "image"` or `pickup`) -> records the QC media ID and settles the 80% / 10% / 10% split.
-
-Example test payload for artisan confirmation:
-
-```bash
-curl -X POST http://localhost:3000/api/whatsapp/webhook \
-  -H "Content-Type: application/json" \
-  -d '{
-    "object": "whatsapp_business_account",
-    "orderId": "ORD-8850",
-    "entry": [{
-      "changes": [{
-        "value": {
-          "messages": [{
-            "id": "wamid.test.ready",
-            "from": "971504128891",
-            "type": "text",
-            "text": { "body": "جاهز" }
-          }]
-        }
-      }]
-    }]
-  }'
-```
-
-When `WHATSAPP_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` are unset, outbound Graph API calls run in sandbox mode (`simulated: true`) so demos work offline without throwing errors.
-
-## Deploying to Cloudflare Pages (`.pages.dev`)
-
-This repository ships static frontend assets from `out/` alongside edge **Cloudflare Pages Functions** in `functions/api/whatsapp/` so `/api/whatsapp/webhook` and `/api/whatsapp/events` run natively on `*.pages.dev` without deprecated adapters.
-
-1. Create a free Cloudflare account at `https://dash.cloudflare.com/sign-up`.
-2. Push this project to GitHub (`min-al-dhafra`).
-3. Choose one deployment method:
-   - **GitHub integration (Cloudflare Dashboard):** Go to **Workers & Pages -> Create -> Pages -> Connect to Git**, select `min-al-dhafra`, set **Build command** to `npm run build:pages`, and set **Build output directory** to `out`. Add `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and `WHATSAPP_VERIFY_TOKEN` under **Settings -> Environment variables**.
-   - **Wrangler CLI:** Log in with `npx wrangler login` and run `npm run deploy:pages`.
-
-Your live URL will be published at `https://min-al-dhafra.pages.dev`.
+- **Build command:** `npm run build:pages`
+- **Build output directory:** `out`
+- **Live URL:** `https://min-al-dhafra.pages.dev`

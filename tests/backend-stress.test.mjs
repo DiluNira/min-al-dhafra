@@ -102,8 +102,6 @@ function compileTargets() {
       path.join(REPO_ROOT, 'functions/api/passes.ts'),
       path.join(REPO_ROOT, 'functions/api/passes/pkpass.ts'),
       path.join(REPO_ROOT, 'functions/api/admin/init-db.ts'),
-      path.join(REPO_ROOT, 'src/app/api/whatsapp/webhook/route.ts'),
-      path.join(REPO_ROOT, 'src/app/api/whatsapp/events/route.ts'),
       path.join(REPO_ROOT, 'src/lib/mock-data.ts'),
       path.join(REPO_ROOT, 'src/lib/webhook-store.ts'),
       path.join(REPO_ROOT, 'src/lib/whatsapp-client.ts'),
@@ -122,8 +120,6 @@ function compileTargets() {
 
   const cfWebhook = require(path.join(outDir, 'functions/api/whatsapp/webhook.js'));
   const cfEvents = require(path.join(outDir, 'functions/api/whatsapp/events.js'));
-  const nextWebhook = require(path.join(outDir, 'src/app/api/whatsapp/webhook/route.js'));
-  const nextEvents = require(path.join(outDir, 'src/app/api/whatsapp/events/route.js'));
   const mockData = require(path.join(outDir, 'src/lib/mock-data.js'));
 
   const cfHealth = require(path.join(outDir, 'functions/api/health.js'));
@@ -142,8 +138,6 @@ function compileTargets() {
     NextRequest,
     cfWebhook,
     cfEvents,
-    nextWebhook,
-    nextEvents,
     mockData,
     cfHealth,
     cfAuthRegister,
@@ -168,7 +162,8 @@ function assertNoXssOrControlChars(str, label) {
 }
 
 function assertCorsHeaders(res, expectedMethods) {
-  assert.equal(res.headers.get('access-control-allow-origin'), '*', 'Missing Access-Control-Allow-Origin: *');
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://min-al-dhafra.pages.dev', 'Expected strict production Access-Control-Allow-Origin');
+  assert.equal(res.headers.get('vary'), 'Origin', 'Missing Vary: Origin');
   assert.ok(
     res.headers.get('access-control-allow-methods')?.includes(expectedMethods),
     `Expected Access-Control-Allow-Methods to include ${expectedMethods}, got ${res.headers.get('access-control-allow-methods')}`
@@ -192,9 +187,7 @@ async function main() {
       NextRequest,
       cfWebhook,
       cfEvents,
-      nextWebhook,
-      nextEvents,
-      mockData,
+          mockData,
       cfHealth,
       cfAuthRegister,
       cfAuthLogin,
@@ -231,53 +224,14 @@ async function main() {
         },
         events: {
           OPTIONS: () => cfEvents.onRequestOptions(),
-          GET: (env = {}) => cfEvents.onRequestGet({ env }),
+          GET: (env = {}) => cfEvents.onRequestGet({ request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/events', { method: 'GET' }), env }),
           POST: () => cfEvents.onRequest(),
           PUT: () => cfEvents.onRequest(),
           DELETE: () => cfEvents.onRequest(),
           PATCH: () => cfEvents.onRequest(),
         },
       },
-      {
-        name: 'Next.js App Router',
-        runtime: 'nextjs-app-router',
-        webhook: {
-          OPTIONS: () => nextWebhook.OPTIONS(),
-          GET: async (url, env = {}) => {
-            const prev = process.env.WHATSAPP_VERIFY_TOKEN;
-            if (env.WHATSAPP_VERIFY_TOKEN !== undefined) {
-              process.env.WHATSAPP_VERIFY_TOKEN = env.WHATSAPP_VERIFY_TOKEN;
-            } else {
-              delete process.env.WHATSAPP_VERIFY_TOKEN;
-            }
-            try {
-              return await nextWebhook.GET(new NextRequest(url, { method: 'GET' }));
-            } finally {
-              if (prev === undefined) delete process.env.WHATSAPP_VERIFY_TOKEN;
-              else process.env.WHATSAPP_VERIFY_TOKEN = prev;
-            }
-          },
-          POST: (body, headers = {}) =>
-            nextWebhook.POST(
-              new NextRequest('http://localhost:3000/api/whatsapp/webhook', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...headers },
-                body,
-              })
-            ),
-          PUT: () => nextWebhook.PUT(),
-          DELETE: () => nextWebhook.DELETE(),
-          PATCH: () => nextWebhook.PATCH(),
-        },
-        events: {
-          OPTIONS: () => nextEvents.OPTIONS(),
-          GET: () => nextEvents.GET(),
-          POST: () => nextEvents.POST(),
-          PUT: () => nextEvents.PUT(),
-          DELETE: () => nextEvents.DELETE(),
-          PATCH: () => nextEvents.PATCH(),
-        },
-      },
+
     ];
 
     // =========================================================================
@@ -854,12 +808,12 @@ async function main() {
       assert.ok(typeof data.timestamp === 'string' && !Number.isNaN(Date.parse(data.timestamp)));
     });
 
-    await runTest('6. Full-Stack API', 'POST /api/auth/login (admin +971569366806 / 4040) + GET /api/auth/me + logout', async () => {
+    await runTest('6. Full-Stack API', 'POST /api/auth/login (admin +971500000000 / 4040) + GET /api/auth/me + logout', async () => {
       const badRes = await cfAuthLogin.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: '+971569366806', pin: '0000' }),
+          body: JSON.stringify({ phone: '+971500000000', pin: '0000' }),
         }),
         env: {},
       });
@@ -869,7 +823,7 @@ async function main() {
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: '+971569366806', pin: '4040' }),
+          body: JSON.stringify({ phone: '+971500000000', pin: '4040' }),
         }),
         env: {},
       });
@@ -890,7 +844,7 @@ async function main() {
       const meData = await meRes.json();
       assert.equal(meData.authenticated, true);
       assert.equal(meData.user.role, 'admin');
-      assert.equal(meData.user.phone, '+971569366806');
+      assert.equal(meData.user.phone, '+971500000000');
 
       const tamperedRes = await cfAuthMe.onRequestGet({
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/me', {
@@ -1082,7 +1036,7 @@ async function main() {
       assert.equal(patched.order.runnerName, 'Rashid Al Mansoori');
 
       const getRes = await cfOrders.onRequestGet({
-        request: new Request('https://min-al-dhafra.pages.dev/api/orders?vendorId=umm-saeed'),
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders?vendorId=umm-saeed&includeTest=1'),
         env: {},
       });
       assert.equal(getRes.status, 200);
@@ -1178,7 +1132,7 @@ async function main() {
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: '+971569366806', pin: '4040' }),
+          body: JSON.stringify({ phone: '+971500000000', pin: '4040' }),
         }),
         env: {},
       });
@@ -1332,7 +1286,7 @@ async function main() {
           request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.77' },
-            body: JSON.stringify({ phone: '+971569366806', pin: '1111' }),
+            body: JSON.stringify({ phone: '+971500000000', pin: '1111' }),
           }),
           env: {},
         });
@@ -1342,7 +1296,7 @@ async function main() {
         request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '198.51.100.77' },
-          body: JSON.stringify({ phone: '+971569366806', pin: '1111' }),
+          body: JSON.stringify({ phone: '+971500000000', pin: '1111' }),
         }),
         env: {},
       });
@@ -1394,7 +1348,7 @@ async function main() {
       });
       assert.equal(zipRes.status, 200);
       assert.equal(zipRes.headers.get('content-type'), 'application/vnd.apple.pkpass');
-      assert.ok((zipRes.headers.get('content-disposition') || '').includes('MAD-2026-0142.pkpass'));
+      assert.ok((zipRes.headers.get('content-disposition') || '').includes('MAD-2026-0142-unsigned-preview.pkpass'));
       const buf = new Uint8Array(await zipRes.arrayBuffer());
       // PKZIP local file header magic: 0x50 0x4B 0x03 0x04
       assert.equal(buf[0], 0x50);
@@ -1451,6 +1405,273 @@ async function main() {
       assert.ok(passHtml.includes('manifest.webmanifest'), 'Missing manifest link in out/pass.html');
       assert.ok(passHtml.includes('apple-mobile-web-app-capable'), 'Missing apple-mobile-web-app-capable in out/pass.html');
     });
+
+    // =========================================================================
+    // 10. Milestone 4 Security, Privacy, Business Model & Asset Verification
+    // =========================================================================
+    await runTest('10. Milestone 4 Verification', 'Unauthenticated POST /api/orders with existing ID -> 409 Conflict', async () => {
+      const res = await cfOrders.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'ORD-8844',
+            vendorId: 'umm-saeed',
+            itemName: 'Overwrite Attempt',
+            totalAed: 150,
+            stage: 'DISPATCHED',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.ok(String(data.error || '').toLowerCase().includes('already exists'));
+    });
+
+    await runTest('10. Milestone 4 Verification', 'Unauthenticated POST /api/passes with existing pass_code -> 409 Conflict', async () => {
+      const res = await cfPasses.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            vendorId: 'umm-saeed',
+            passCode: 'MAD-2026-0142',
+            holderPhone: '+971509998888',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(res.status, 409);
+      const data = await res.json();
+      assert.ok(String(data.error || '').toLowerCase().includes('already exists'));
+    });
+
+    await runTest('10. Milestone 4 Verification', 'AUTH_SECRET missing or <32 chars when DATABASE_URL is set -> 500 on login & register', async () => {
+      const fakeDbEnvMissing = { DATABASE_URL: 'postgres://user:pass@localhost:5432/db' };
+      const fakeDbEnvShort = { DATABASE_URL: 'postgres://user:pass@localhost:5432/db', AUTH_SECRET: 'too-short-secret' };
+
+      for (const envCase of [fakeDbEnvMissing, fakeDbEnvShort]) {
+        const loginRes = await cfAuthLogin.onRequestPost({
+          request: new Request('https://min-al-dhafra.pages.dev/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: '+971500000000', pin: '4040' }),
+          }),
+          env: envCase,
+        });
+        assert.equal(loginRes.status, 500);
+        const loginData = await loginRes.json();
+        assert.equal(loginData.error, 'Server auth secret is not configured.');
+
+        const regRes = await cfAuthRegister.onRequestPost({
+          request: new Request('https://min-al-dhafra.pages.dev/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: 'Test', phone: '+971501112222', pin: '1234', inviteCode: 'INV' }),
+          }),
+          env: { ...envCase, INVITE_CODE: 'INV' },
+        });
+        assert.equal(regRes.status, 500);
+        const regData = await regRes.json();
+        assert.equal(regData.error, 'Server auth secret is not configured.');
+      }
+    });
+
+    await runTest('10. Milestone 4 Verification', 'Origin: https://evil.pages.dev rejected (403) by _middleware.ts', async () => {
+      cfMiddleware.resetRateLimiter?.();
+      const evilRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://evil.pages.dev',
+            'CF-Connecting-IP': '198.51.100.201',
+          },
+          body: JSON.stringify({ itemName: 'Evil Order', totalAed: 150 }),
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(evilRes.status, 403);
+
+      // Exact production origin is allowed
+      const goodRes = await cfMiddleware.onRequest({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://min-al-dhafra.pages.dev',
+            'CF-Connecting-IP': '198.51.100.202',
+          },
+          body: JSON.stringify({ itemName: 'Legit Order', totalAed: 150 }),
+        }),
+        env: {},
+        next: async () => new Response('ok', { status: 200 }),
+      });
+      assert.equal(goodRes.status, 200);
+    });
+
+    await runTest('10. Milestone 4 Verification', 'Unauthenticated GET /api/orders masks PII & excludes data_source=test by default', async () => {
+      // Seed a test order into demo store via POST
+      const createTestRes = await cfOrders.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: 'ORD-TEST-M4-999',
+            vendorId: 'umm-saeed',
+            customerName: 'Walkthrough Buyer (Test)',
+            customerPhone: '+971509988776',
+            customerCity: 'Dubai',
+            itemName: 'QA Concept Reviewer Order',
+            totalAed: 150,
+            dataSource: 'test',
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(createTestRes.status, 201);
+
+      // Default unauthenticated GET excludes test order and masks PII
+      const unauthRes = await cfOrders.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders'),
+        env: {},
+      });
+      assert.equal(unauthRes.status, 200);
+      const unauthData = await unauthRes.json();
+      assert.equal(unauthData.orders.some((o) => o.id === 'ORD-TEST-M4-999'), false, 'Test order should be excluded by default');
+      const sampleOrder = unauthData.orders.find((o) => o.id === 'ORD-8844');
+      assert.ok(sampleOrder, 'Expected seeded order ORD-8844');
+      assert.ok(!sampleOrder.customer_phone.includes('9981122'), `Phone should be masked, got ${sampleOrder.customer_phone}`);
+      assert.ok(sampleOrder.customer_phone.includes('••••'), `Phone should include mask bullets, got ${sampleOrder.customer_phone}`);
+      assert.notEqual(sampleOrder.customer_name, 'Sharjah Tourist', 'Customer name should be masked on unauthenticated GET');
+
+      // ?includeTest=1 includes the test order
+      const includeTestRes = await cfOrders.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders?includeTest=1'),
+        env: {},
+      });
+      assert.equal(includeTestRes.status, 200);
+      const includeTestData = await includeTestRes.json();
+      assert.equal(includeTestData.orders.some((o) => o.id === 'ORD-TEST-M4-999'), true, 'Test order should appear when includeTest=1');
+
+      // Authenticated GET receives full unmasked PII
+      const bearerSecret = 'm4-test-bearer-secret-at-least-32-chars!!';
+      const authRes = await cfOrders.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/orders', {
+          headers: { Authorization: `Bearer ${bearerSecret}` },
+        }),
+        env: { AUTH_SECRET: bearerSecret },
+      });
+      assert.equal(authRes.status, 200);
+      const authData = await authRes.json();
+      const authOrder = authData.orders.find((o) => o.id === 'ORD-8844');
+      assert.equal(authOrder.customer_phone, '+971509981122');
+      assert.equal(authOrder.customer_name, 'Sharjah Tourist');
+    });
+
+    await runTest('10. Milestone 4 Verification', 'WhatsApp webhook X-Hub-Signature-256 HMAC-SHA256, prod verify token & demoOnly gating', async () => {
+      // Production verify token unset -> 500
+      const prodVerifyRes = await cfWebhook.onRequestGet({
+        request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=min-al-dhafra-verify-2026&hub.challenge=abc123'),
+        env: { WHATSAPP_TOKEN: 'live-meta-token' },
+      });
+      assert.equal(prodVerifyRes.status, 500);
+
+      // WHATSAPP_APP_SECRET set: missing or invalid X-Hub-Signature-256 -> 401
+      const payloadStr = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [{ changes: [{ value: { messages: [{ id: 'wamid.sig.1', from: '971501234567', type: 'text', text: { body: 'جاهز' } }] } }] }],
+      });
+      const missingSigRes = await cfWebhook.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payloadStr,
+        }),
+        env: { WHATSAPP_APP_SECRET: 'super-secret-meta-app-key' },
+      });
+      assert.equal(missingSigRes.status, 401);
+
+      // Compute valid HMAC-SHA256 signature via Web Crypto
+      const enc = new TextEncoder();
+      const key = await crypto.subtle.importKey(
+        'raw',
+        enc.encode('super-secret-meta-app-key'),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sigBuf = await crypto.subtle.sign('HMAC', key, enc.encode(payloadStr));
+      const sigHex = Array.from(new Uint8Array(sigBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+
+      const validSigRes = await cfWebhook.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/webhook', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Hub-Signature-256': `sha256=${sigHex}`,
+          },
+          body: payloadStr,
+        }),
+        env: { WHATSAPP_APP_SECRET: 'super-secret-meta-app-key' },
+      });
+      assert.equal(validSigRes.status, 200);
+
+      // Unauthenticated simulator payload -> demoOnly: true
+      const simRes = await cfWebhook.onRequestPost({
+        request: new Request('https://min-al-dhafra.pages.dev/api/whatsapp/webhook', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            object: 'whatsapp_business_account',
+            orderId: 'ORD-SIM-1',
+            totalAed: 150,
+            entry: [{ changes: [{ value: { messages: [{ id: 'wamid.sim.1', from: '971501234567', type: 'text', text: { body: 'REORDER LIF-B14-DUK' } }] } }] }],
+          }),
+        }),
+        env: {},
+      });
+      assert.equal(simRes.status, 200);
+      const simData = await simRes.json();
+      assert.equal(simData.demoOnly, true);
+    });
+
+    await runTest('10. Milestone 4 Verification', 'Zero occurrences of leaked personal phone number anywhere in repo', async () => {
+      const forbiddenDigits = ['971' + '569' + '366806', '569' + '366806'];
+      const skipDirs = new Set(['node_modules', '.git', '.next', 'out', '.wrangler']);
+      function scanAll(dir) {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (skipDirs.has(entry.name)) continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            scanAll(full);
+          } else if (/\.(ts|tsx|js|jsx|mjs|sql|md|json|example|css|html)$/.test(entry.name)) {
+            if (path.relative(REPO_ROOT, full) === 'tests/backend-stress.test.mjs') continue;
+            const text = fs.readFileSync(full, 'utf8');
+            const compact = text.replace(/\s+/g, '');
+            for (const f of forbiddenDigits) {
+              assert.equal(compact.includes(f), false, `Leaked phone number found in ${path.relative(REPO_ROOT, full)}`);
+            }
+          }
+        }
+      }
+      scanAll(REPO_ROOT);
+    });
+
+    await runTest('10. Milestone 4 Verification', 'All public/logos/*.png files are < 50 KB', async () => {
+      const logosDir = path.join(REPO_ROOT, 'public/logos');
+      const pngs = fs.readdirSync(logosDir).filter((f) => f.endsWith('.png'));
+      assert.ok(pngs.length >= 2, 'Expected at least 2 logo PNGs');
+      for (const file of pngs) {
+        const size = fs.statSync(path.join(logosDir, file)).size;
+        assert.ok(size < 50 * 1024, `Logo ${file} exceeds 50 KB (${size} bytes)`);
+      }
+    });
+
   } finally {
     fs.rmSync(TMP_BUILD_DIR, { recursive: true, force: true });
   }

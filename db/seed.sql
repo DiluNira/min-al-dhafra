@@ -4,18 +4,18 @@
 -- 1. Three Al Dhafra Productive Family Vendors
 INSERT INTO vendors (id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source)
 VALUES
-  ('umm-saeed', 'Umm Saeed''s Liwa Kitchen', 'مطبخ أم سعيد في ليوا', 'Dukhoon & Khalas Dates', 'Mezaira''a', '+971569366806', 'LIF-B14-DUK', 'MAD-2026-0142', 'simulated'),
-  ('um-rashid', 'Um Rashid''s Sadu Loom', 'نول أم راشد للسدو', 'Al Sadu Crafts', 'Madinat Zayed', '+971569366806', 'LIF-C07-SAD', 'MAD-2026-0098', 'simulated'),
-  ('abu-hamdan', 'Al Dhafra Desert Apiary', 'منحل صحراء الظفرة', 'Sidr Honey & Ghee', 'Liwa Oasis', '+971569366806', 'LIF-A19-HNY', 'MAD-2026-0116', 'simulated')
+  ('umm-saeed', 'Umm Saeed''s Liwa Kitchen', 'مطبخ أم سعيد في ليوا', 'Dukhoon & Khalas Dates', 'Mezaira''a', '+971500000000', 'LIF-B14-DUK', 'MAD-2026-0142', 'simulated'),
+  ('um-rashid', 'Um Rashid''s Sadu Loom', 'نول أم راشد للسدو', 'Al Sadu Crafts', 'Madinat Zayed', '+971500000000', 'LIF-C07-SAD', 'MAD-2026-0098', 'simulated'),
+  ('abu-hamdan', 'Al Dhafra Desert Apiary', 'منحل صحراء الظفرة', 'Sidr Honey & Ghee', 'Liwa Oasis', '+971500000000', 'LIF-A19-HNY', 'MAD-2026-0116', 'simulated')
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Default Admin Account (email: admin@minaldhafra.ae | phone: +971569366806 | PIN: 4040)
+-- 2. Default Admin Account (email: admin@minaldhafra.ae | phone: +971500000000 placeholder, override via ADMIN_WHATSAPP_NUMBER | PIN: 4040)
 INSERT INTO users (id, name, phone, email, password_hash, role, vendor_id)
 VALUES
   (
     'usr-admin-dhafra',
     'Al Dhafra Ops Admin',
-    '+971569366806',
+    '+971500000000',
     'admin@minaldhafra.ae',
     'pbkdf2_sha256$100000$7a9f3e12c8b44019d2e6f5a18c3b7d90$88dac621afa7af824bc50438b691ab23667537555cb671e9b6c813b84c69975b',
     'admin',

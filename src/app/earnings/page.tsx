@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  Building2,
+  CheckCircle2,
+  Landmark,
+  ShieldCheck,
+  Truck,
+} from 'lucide-react';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { RevenueChart } from '@/components/RevenueChart';
 import { useVendorStore } from '@/context/VendorStoreContext';
@@ -17,11 +24,12 @@ export default function EarningsPage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
-          Earnings &amp; 80 / 10 / 10 Split
+          Earnings, Unit Economics &amp; UAE Compliance
         </h1>
         <p className="mt-1 text-base text-[var(--ink-secondary)]">
-          Every order for {activeVendor.name} pays out automatically with no
-          hidden fees.
+          Product subtotal for {activeVendor.name} splits 80 / 10 / 10
+          automatically; inter-emirate courier shipping is buyer-paid
+          separately.
         </p>
       </div>
 
@@ -35,7 +43,7 @@ export default function EarningsPage() {
             <AnimatedNumber value={familyPayoutAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Direct to {activeVendor.name}
+            Direct to {activeVendor.name} (<em>Osar Muntija</em>)
           </p>
         </section>
 
@@ -47,25 +55,217 @@ export default function EarningsPage() {
             <AnimatedNumber value={runnerPayoutsAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Paid to local Al Dhafra runners
+            Batched daily runs (6–10 parcels = AED 90–150/run)
           </p>
         </section>
 
         <section className="heritage-card rounded-3xl p-5 sm:p-6">
           <p className="text-base font-semibold text-[var(--ink-secondary)]">
-            Platform (10%)
+            Platform Ops (10%)
           </p>
           <p className="mt-2 font-serif text-3xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
             <AnimatedNumber value={platformPayoutAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Covers Apple Pay &amp; WhatsApp
+            ~AED 9.15 net margin/order after PSP &amp; WhatsApp fees
           </p>
         </section>
       </div>
 
+      {/* Transparent Unit Economics Breakdown (Product Split vs. Buyer-Paid Delivery) */}
+      <section className="heritage-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+              Transparent Unit Economics (Sample AED 150 Reorder)
+            </h2>
+            <p className="text-sm text-[var(--ink-secondary)]">
+              Product revenue split is strictly ring-fenced from buyer-paid
+              inter-emirate courier shipping.
+            </p>
+          </div>
+          <span className="heritage-pill-badge self-start rounded-full px-3 py-1 font-mono text-xs font-semibold sm:self-auto">
+            Product Subtotal: AED 150
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Column 1: Product Revenue Split */}
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 sm:p-5 space-y-3">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8C2D19] dark:text-[#E0A444]">
+              1. Product Revenue Split (AED 150)
+            </p>
+            <ul className="space-y-2.5 text-sm">
+              <li className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-2.5">
+                <div>
+                  <p className="font-semibold text-[var(--ink-primary)]">
+                    Al Dhafra Productive Family (80%)
+                  </p>
+                  <p className="text-xs text-[var(--ink-secondary)]">
+                    Settled directly to licensed <em>Osar Muntija</em> household
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-sm font-bold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
+                  AED 120.00
+                </span>
+              </li>
+
+              <li className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-2.5">
+                <div>
+                  <p className="font-semibold text-[var(--ink-primary)]">
+                    Local Youth Runner (10%)
+                  </p>
+                  <p className="text-xs text-[var(--ink-secondary)]">
+                    Batched daily pickup window: 6–10 parcels/run ={' '}
+                    <strong className="text-[var(--ink-primary)]">
+                      AED 90–150/run
+                    </strong>
+                    , making rural homestead collection economically viable.
+                  </p>
+                </div>
+                <span className="shrink-0 font-mono text-sm font-bold text-[#C88A2E] dark:text-[#E0A444] tabular-nums">
+                  AED 15.00
+                </span>
+              </li>
+
+              <li className="space-y-1.5">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="font-semibold text-[var(--ink-primary)]">
+                    Platform Ops (10% — Itemized)
+                  </p>
+                  <span className="shrink-0 font-mono text-sm font-bold text-[var(--ink-primary)] tabular-nums">
+                    AED 15.00
+                  </span>
+                </div>
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 font-mono text-xs space-y-1">
+                  <div className="flex justify-between text-[var(--ink-secondary)]">
+                    <span>UAE PSP fee (~2.9% + AED 1)</span>
+                    <span className="tabular-nums">-AED 5.35</span>
+                  </div>
+                  <div className="flex justify-between text-[var(--ink-secondary)]">
+                    <span>WhatsApp Cloud API utility templates</span>
+                    <span className="tabular-nums">-AED 0.50</span>
+                  </div>
+                  <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1 font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                    <span>Net Contribution Margin / Order</span>
+                    <span className="tabular-nums">~AED 9.15</span>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+
+          {/* Column 2: Buyer-Paid Inter-Emirate Delivery */}
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C88A2E] dark:text-[#E0A444]">
+                <Truck className="h-4 w-4" strokeWidth={1.85} />
+                <span>2. Inter-Emirate Courier Fee (Buyer-Paid)</span>
+              </div>
+
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-serif text-2xl font-bold text-[var(--ink-primary)] tabular-nums">
+                  AED 25 – 30
+                </p>
+                <span className="rounded-full border border-[#15803D]/30 bg-[#15803D]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                  Free above AED 300
+                </span>
+              </div>
+
+              <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
+                Charged to the buyer at checkout for{' '}
+                <strong className="text-[var(--ink-primary)]">
+                  Aramex / Emirates Post / Quiqup
+                </strong>{' '}
+                hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi,
+                Dubai, Sharjah, and Northern Emirates.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[#C88A2E]/35 bg-[#C88A2E]/10 p-3.5 text-xs leading-relaxed text-[var(--ink-primary)]">
+              <strong>Margin Protection:</strong> Inter-emirate courier postage
+              is <strong>never</strong> eaten out of the AED 15 platform share —
+              youth runners bridge only the rural homestead-to-hub first mile in
+              batched daily windows.
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Clean RevenueChart with generous spacing */}
       <RevenueChart data={chartData} vendorName={activeVendor.name} />
+
+      {/* UAE Regulatory & Compliance Path */}
+      <section className="heritage-card rounded-3xl p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <ShieldCheck
+            className="h-5 w-5 text-[#8C2D19] dark:text-[#E0A444]"
+            strokeWidth={1.9}
+          />
+          <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
+            UAE Compliance &amp; Scale Path
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
+              <Building2
+                className="h-4 w-4 text-[#8C2D19] dark:text-[#E0A444]"
+                strokeWidth={1.85}
+              />
+              <span>Licensed Productive Families</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Vendor onboarding anchors strictly to existing licensed Al Dhafra{' '}
+              <em>Osar Muntija</em> households registered via{' '}
+              <strong className="text-[var(--ink-primary)]">
+                Khalifa Fund
+              </strong>{' '}
+              and{' '}
+              <strong className="text-[var(--ink-primary)]">
+                Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)
+              </strong>
+              .
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
+              <CheckCircle2
+                className="h-4 w-4 text-[#15803D] dark:text-[#4ADE80]"
+                strokeWidth={1.85}
+              />
+              <span>ADAFSA Food-Safety Compliance</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              All consumable heritage SKUs (Khalas dates, Sidr honey, Emirati
+              ghee, bezzer spices) follow{' '}
+              <strong className="text-[var(--ink-primary)]">ADAFSA</strong>{' '}
+              home-kitchen food-safety labeling, batch date stamps, and sealed
+              jar QC verification by youth runners.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--ink-primary)]">
+              <Landmark
+                className="h-4 w-4 text-[#C88A2E] dark:text-[#E0A444]"
+                strokeWidth={1.85}
+              />
+              <span>UAE-Licensed PSP Split-Settlement</span>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              Automated 80/10/10 disbursement executes via regulated UAE payment
+              rails (
+              <strong className="text-[var(--ink-primary)]">
+                Stripe Connect / Telr / Network International / Mamo
+              </strong>
+              ) so Min Al Dhafra never custodies or holds third-party funds.
+            </p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

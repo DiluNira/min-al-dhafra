@@ -7,8 +7,8 @@ import {
   type PagesContext,
 } from '../_lib/db';
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('GET, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -31,6 +31,6 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
   });
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('GET, OPTIONS', context?.request);
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Bike,
   Check,
@@ -34,6 +36,13 @@ function formatEventTime(iso: string): string {
   }
 }
 
+const REPLY_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 28,
+  mass: 0.85,
+};
+
 export default function WhatsAppPage() {
   const {
     activeVendor,
@@ -52,6 +61,76 @@ export default function WhatsAppPage() {
     advanceOrder,
     refreshWebhookEvents,
   } = useVendorStore();
+
+  const prefersReducedMotion = useReducedMotion();
+  const chatViewportRef = useRef<HTMLDivElement | null>(null);
+
+  // Chronological recent messages (oldest -> newest at bottom)
+  const chronologicalMessages = useMemo(
+    () => [...vendorMessages.slice(0, 8)].reverse(),
+    [vendorMessages]
+  );
+
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(
+    () => new Set(chronologicalMessages.map((m) => m.id))
+  );
+  const [typingSender, setTypingSender] = useState<string | null>(null);
+  const lastVendorIdRef = useRef<string>(activeVendor.id);
+
+  useEffect(() => {
+    if (lastVendorIdRef.current !== activeVendor.id) {
+      lastVendorIdRef.current = activeVendor.id;
+      setTypingSender(null);
+      setRevealedIds(new Set(chronologicalMessages.map((m) => m.id)));
+    }
+  }, [activeVendor.id, chronologicalMessages]);
+
+  useEffect(() => {
+    const pending = chronologicalMessages.filter((m) => !revealedIds.has(m.id));
+    if (pending.length === 0) {
+      setTypingSender(null);
+      return;
+    }
+
+    const nextMsg = pending[0];
+    if (prefersReducedMotion) {
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        pending.forEach((m) => next.add(m.id));
+        return next;
+      });
+      setTypingSender(null);
+      return;
+    }
+
+    setTypingSender(nextMsg.senderName);
+    const timer = window.setTimeout(() => {
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        next.add(nextMsg.id);
+        return next;
+      });
+      setTypingSender(null);
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [chronologicalMessages, revealedIds, prefersReducedMotion]);
+
+  const visibleMessages = useMemo(
+    () => chronologicalMessages.filter((m) => revealedIds.has(m.id)),
+    [chronologicalMessages, revealedIds]
+  );
+
+  useEffect(() => {
+    const el = chatViewportRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [visibleMessages.length, typingSender, isSending, prefersReducedMotion]);
 
   const isCustomNumber = activeWhatsAppDigits !== DEFAULT_ADMIN_WHATSAPP_DIGITS;
   const formattedNumber = formatWhatsAppDisplay(activeWhatsAppNumber);
@@ -201,7 +280,7 @@ export default function WhatsAppPage() {
         </a>
       </section>
 
-      {/* Simple Chat Bubble Preview */}
+      {/* Animated Chat Bubble Preview with 450ms 3-dot typing indicator + auto-scroll */}
       <section className="heritage-card overflow-hidden rounded-3xl">
         <div className="border-b border-[var(--border-hairline)] px-5 py-4 sm:px-6">
           <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
@@ -209,51 +288,108 @@ export default function WhatsAppPage() {
           </h2>
         </div>
 
-        <div className="space-y-4 bg-[var(--bg-subtle)] p-5 sm:p-6">
-          {vendorMessages.slice(0, 6).map((msg) => {
-            const isOutbound = msg.direction === 'outbound';
-            return (
-              <div
-                key={msg.id}
-                className={`message-enter rounded-2xl border p-4 ${
-                  isOutbound
-                    ? 'ml-4 border-[var(--border-hairline)] bg-[var(--bg-raised)] sm:ml-10'
-                    : 'mr-4 border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:mr-10'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-semibold text-[var(--ink-primary)]">
-                    {msg.senderName}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1 font-mono text-xs text-[var(--ink-muted)]">
-                    {msg.timestamp}
-                    <CheckCheck
-                      className="h-4 w-4 text-[#15803D] dark:text-[#22C55E]"
-                      strokeWidth={1.85}
-                    />
-                  </span>
-                </div>
+        <div
+          ref={chatViewportRef}
+          className="max-h-[480px] space-y-4 overflow-y-auto bg-[var(--bg-subtle)] p-5 sm:p-6"
+        >
+          <AnimatePresence initial={false}>
+            {visibleMessages.map((msg) => {
+              const isOutbound = msg.direction === 'outbound';
+              return (
+                <motion.div
+                  key={msg.id}
+                  layout="position"
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : { opacity: 0, y: 8, scale: 0.96 }
+                  }
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={REPLY_SPRING}
+                  className={`rounded-2xl border p-4 ${
+                    isOutbound
+                      ? 'ml-4 border-[var(--border-hairline)] bg-[var(--bg-raised)] sm:ml-10'
+                      : 'mr-4 border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:mr-10'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <span className="font-semibold text-[var(--ink-primary)]">
+                      {msg.senderName}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 font-mono text-xs text-[var(--ink-muted)]">
+                      {msg.timestamp}
+                      <CheckCheck
+                        className="h-4 w-4 text-[#15803D] dark:text-[#22C55E]"
+                        strokeWidth={1.85}
+                      />
+                    </span>
+                  </div>
 
-                {msg.bodyAr && (
-                  <p
-                    lang="ar"
-                    dir="rtl"
-                    className="mt-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-arabic text-base font-medium leading-relaxed text-[#8C2D19] dark:text-[#E0A444]"
-                  >
-                    {msg.bodyAr}
+                  {msg.bodyAr && (
+                    <p
+                      lang="ar"
+                      dir="rtl"
+                      className="mt-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 py-2.5 font-arabic text-base font-medium leading-relaxed text-[#8C2D19] dark:text-[#E0A444]"
+                    >
+                      {msg.bodyAr}
+                    </p>
+                  )}
+
+                  <p className="mt-2.5 text-base leading-relaxed text-[var(--ink-primary)]">
+                    {msg.bodyEn}
                   </p>
-                )}
+                </motion.div>
+              );
+            })}
 
-                <p className="mt-2.5 text-base leading-relaxed text-[var(--ink-primary)]">
-                  {msg.bodyEn}
-                </p>
-              </div>
-            );
-          })}
+            {(typingSender || isSending) && (
+              <motion.div
+                key="page-typing-indicator"
+                initial={
+                  prefersReducedMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, y: 8, scale: 0.96 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  prefersReducedMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -4, scale: 0.96 }
+                }
+                transition={{ duration: 0.18 }}
+                role="status"
+                aria-live="polite"
+                className="ml-4 flex w-fit items-center gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-4 py-3 text-sm sm:ml-10"
+              >
+                <span className="font-medium text-[var(--ink-secondary)]">
+                  {typingSender ?? 'Min Al Dhafra Bot'}
+                </span>
+                <span className="inline-flex items-center gap-1.5" aria-label="Typing">
+                  {[0, 1, 2].map((dot) => (
+                    <motion.span
+                      key={dot}
+                      className="h-2 w-2 rounded-full bg-[#C88A2E] dark:bg-[#E0A444]"
+                      animate={
+                        prefersReducedMotion
+                          ? undefined
+                          : { y: [0, -4, 0], opacity: [0.45, 1, 0.45] }
+                      }
+                      transition={{
+                        duration: 0.65,
+                        repeat: Infinity,
+                        delay: dot * 0.14,
+                        ease: 'easeInOut',
+                      }}
+                    />
+                  ))}
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </section>
 
-      {/* Collapsed Technical Webhook Log (hidden by default so non-technical users never see JSON clutter) */}
+      {/* Collapsed Technical Webhook Log */}
       <details className="heritage-card group rounded-2xl p-5">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-[var(--ink-secondary)]">
           <span>Technical Webhook Log ({webhookEvents.length})</span>

@@ -1,4 +1,4 @@
-import type { PagesEnv } from './db';
+import { getAdminWhatsAppNumber, type PagesEnv } from './db';
 
 export type UserRole = 'admin' | 'vendor' | 'runner';
 
@@ -30,7 +30,7 @@ export interface DemoUserRecord {
 export const SESSION_COOKIE_NAME = 'mad_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 const PBKDF2_ITERATIONS = 100_000;
-const DEFAULT_DEV_AUTH_SECRET = 'min-al-dhafra-edge-session-secret-2026';
+const MIN_PRODUCTION_AUTH_SECRET_LENGTH = 32;
 
 // Pre-hashed seeded admin credential (pbkdf2_sha256, 100000 iterations)
 export const DEFAULT_ADMIN_PASSWORD_HASH =
@@ -38,6 +38,19 @@ export const DEFAULT_ADMIN_PASSWORD_HASH =
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+
+const globalAuthState = globalThis as typeof globalThis & {
+  __madEphemeralDevAuthSecret?: string;
+};
+
+function getEphemeralDevSecret(): string {
+  if (!globalAuthState.__madEphemeralDevAuthSecret) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    globalAuthState.__madEphemeralDevAuthSecret = bytesToHex(bytes);
+  }
+  return globalAuthState.__madEphemeralDevAuthSecret;
+}
 
 function bytesToHex(bytes: Uint8Array): string {
   let out = '';
@@ -94,11 +107,41 @@ export function timingSafeStringEqual(a: string, b: string): boolean {
   return timingSafeEqual(encoder.encode(a), encoder.encode(b));
 }
 
-function getAuthSecret(env?: PagesEnv | null): string {
-  const configured = env?.AUTH_SECRET?.trim();
-  return configured && configured.length >= 16
-    ? configured
-    : DEFAULT_DEV_AUTH_SECRET;
+export class AuthSecretNotConfiguredError extends Error {
+  constructor() {
+    super('Server auth secret is not configured.');
+    this.name = 'AuthSecretNotConfiguredError';
+  }
+}
+
+/**
+ * Returns true if auth signing can proceed safely.
+ * Whenever DATABASE_URL is set (production / live DB), AUTH_SECRET MUST be
+ * explicitly configured with at least 32 characters (fail-closed).
+ * In local demo_fallback mode (no DATABASE_URL), an ephemeral per-isolate
+ * secret is generated so offline tests and previews still work.
+ */
+export function isAuthSecretConfigured(env?: PagesEnv | null): boolean {
+  const hasDatabase = Boolean(env?.DATABASE_URL?.trim());
+  if (!hasDatabase) {
+    return true;
+  }
+  const configured = env?.AUTH_SECRET?.trim() ?? '';
+  return configured.length >= MIN_PRODUCTION_AUTH_SECRET_LENGTH;
+}
+
+export function requireAuthSecret(env?: PagesEnv | null): string {
+  const hasDatabase = Boolean(env?.DATABASE_URL?.trim());
+  const configured = env?.AUTH_SECRET?.trim() ?? '';
+
+  if (hasDatabase) {
+    if (configured.length < MIN_PRODUCTION_AUTH_SECRET_LENGTH) {
+      throw new AuthSecretNotConfiguredError();
+    }
+    return configured;
+  }
+
+  return configured.length >= 16 ? configured : getEphemeralDevSecret();
 }
 
 /**
@@ -192,6 +235,7 @@ export async function signSessionToken(
   user: SessionUser,
   env?: PagesEnv | null
 ): Promise<string> {
+  const authSecret = requireAuthSecret(env);
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
     ...user,
@@ -200,7 +244,7 @@ export async function signSessionToken(
   };
 
   const payloadB64 = base64UrlEncode(encoder.encode(JSON.stringify(payload)));
-  const key = await importHmacKey(getAuthSecret(env));
+  const key = await importHmacKey(authSecret);
   const sig = await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64));
   const sigB64 = base64UrlEncode(new Uint8Array(sig));
 
@@ -211,6 +255,10 @@ export async function verifySessionToken(
   token: string,
   env?: PagesEnv | null
 ): Promise<SessionPayload | null> {
+  if (!isAuthSecretConfigured(env)) {
+    return null;
+  }
+
   const parts = token.split('.');
   if (parts.length !== 2) return null;
 
@@ -219,7 +267,14 @@ export async function verifySessionToken(
   const payloadBytes = base64UrlDecode(payloadB64);
   if (!sigBytes || !payloadBytes) return null;
 
-  const key = await importHmacKey(getAuthSecret(env));
+  let authSecret: string;
+  try {
+    authSecret = requireAuthSecret(env);
+  } catch {
+    return null;
+  }
+
+  const key = await importHmacKey(authSecret);
   const expectedSig = new Uint8Array(
     await crypto.subtle.sign('HMAC', key, encoder.encode(payloadB64))
   );
@@ -338,7 +393,7 @@ const DEFAULT_DEMO_USERS: DemoUserRecord[] = [
   {
     id: 'usr-admin-dhafra',
     name: 'Al Dhafra Ops Admin',
-    phone: '+971569366806',
+    phone: '+971500000000',
     email: 'admin@minaldhafra.ae',
     password_hash: DEFAULT_ADMIN_PASSWORD_HASH,
     role: 'admin',
@@ -351,9 +406,13 @@ const globalDemoAuth = globalThis as typeof globalThis & {
   __madDemoUsers?: DemoUserRecord[];
 };
 
-export function getDemoUsers(): DemoUserRecord[] {
+export function getDemoUsers(env?: PagesEnv | null): DemoUserRecord[] {
   if (!globalDemoAuth.__madDemoUsers) {
-    globalDemoAuth.__madDemoUsers = DEFAULT_DEMO_USERS.map((u) => ({ ...u }));
+    const adminPhone = getAdminWhatsAppNumber(env);
+    globalDemoAuth.__madDemoUsers = DEFAULT_DEMO_USERS.map((u) => ({
+      ...u,
+      phone: u.id === 'usr-admin-dhafra' ? adminPhone : u.phone,
+    }));
   }
   return globalDemoAuth.__madDemoUsers;
 }

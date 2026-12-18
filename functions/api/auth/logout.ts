@@ -6,8 +6,8 @@ import {
   type PagesContext,
 } from '../../_lib/db';
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('POST, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('POST, OPTIONS', context?.request);
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
@@ -18,6 +18,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   );
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('POST, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('POST, OPTIONS', context?.request);
 }

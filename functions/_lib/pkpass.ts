@@ -1,4 +1,4 @@
-import type { PagesEnv } from './db';
+import { getAdminWhatsAppNumber, type PagesEnv } from './db';
 
 export interface WalletPassRecord {
   id: string;
@@ -128,7 +128,7 @@ export function buildApplePassJson(
         {
           key: 'whatsapp',
           label: '1-Tap WhatsApp Reorder',
-          value: pass.whatsapp_number || '+971569366806',
+          value: pass.whatsapp_number || getAdminWhatsAppNumber(env),
         },
         {
           key: 'live_url',

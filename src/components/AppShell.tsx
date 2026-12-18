@@ -1,12 +1,16 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
+import { MotionConfig } from 'framer-motion';
 import { useVendorStore, VendorStoreProvider } from '@/context/VendorStoreContext';
 import { CinematicLoader } from './CinematicLoader';
 import { DashboardHeader } from './DashboardHeader';
 import { MobileBottomNav } from './MobileBottomNav';
+import { PageTransition } from './MotionPrimitives';
 import { OrderInspectorDrawer } from './OrderInspectorDrawer';
 
 function ShellInner({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || '/';
   const {
     activeVendor,
     inspectedOrder,
@@ -15,17 +19,19 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     isSwitchingVendor,
   } = useVendorStore();
 
+  const isHome = pathname === '/';
+
   return (
     <div className="flex min-h-screen flex-col bg-transparent text-[var(--ink-primary)]">
       <CinematicLoader />
       <DashboardHeader />
 
       <main
-        className={`mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-6 transition-opacity duration-150 sm:px-6 md:pb-14 ${
-          isSwitchingVendor ? 'opacity-60' : 'opacity-100'
-        }`}
+        className={`mx-auto w-full flex-1 px-4 pb-28 pt-6 transition-opacity duration-150 sm:px-6 md:pb-14 ${
+          isHome ? 'max-w-5xl' : 'max-w-3xl'
+        } ${isSwitchingVendor ? 'opacity-60' : 'opacity-100'}`}
       >
-        {children}
+        <PageTransition key={pathname}>{children}</PageTransition>
       </main>
 
       <MobileBottomNav />
@@ -42,8 +48,10 @@ function ShellInner({ children }: { children: React.ReactNode }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <VendorStoreProvider>
-      <ShellInner>{children}</ShellInner>
-    </VendorStoreProvider>
+    <MotionConfig reducedMotion="user">
+      <VendorStoreProvider>
+        <ShellInner>{children}</ShellInner>
+      </VendorStoreProvider>
+    </MotionConfig>
   );
 }

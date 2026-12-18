@@ -1,6 +1,8 @@
 import {
+  AuthSecretNotConfiguredError,
   buildSessionCookieHeader,
   getDemoUsers,
+  isAuthSecretConfigured,
   signSessionToken,
   verifyPassword,
   type SessionUser,
@@ -85,16 +87,25 @@ function normalizeEmail(input: unknown): string {
   return input.trim().toLowerCase().slice(0, 120);
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('POST, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('POST, OPTIONS', context?.request);
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   try {
+    if (!isAuthSecretConfigured(context.env)) {
+      return jsonResponse(
+        { error: 'Server auth secret is not configured.' },
+        500,
+        undefined,
+        context.request
+      );
+    }
+
     const raw = await context.request.text();
     const parsed = parseJsonBody<LoginPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse({ error: parsed.error }, 400, undefined, context.request);
     }
 
     const body = parsed.data;
@@ -110,7 +121,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if ((!phone && !email) || !secret) {
       return jsonResponse(
         { error: 'Please enter your phone or email and PIN/password.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
 
@@ -122,7 +135,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           error: `Too many failed sign-in attempts. Please wait ${retryAfterSec}s before trying again.`,
         },
         429,
-        { 'Retry-After': String(retryAfterSec) }
+        { 'Retry-After': String(retryAfterSec) },
+        context.request
       );
     }
 
@@ -157,10 +171,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
               error: `Invalid credentials. Too many failed attempts — please retry in ${lockSec}s.`,
             },
             429,
-            { 'Retry-After': String(lockSec) }
+            { 'Retry-After': String(lockSec) },
+            context.request
           );
         }
-        return jsonResponse({ error: 'Invalid credentials.' }, 401);
+        return jsonResponse(
+          { error: 'Invalid credentials.' },
+          401,
+          undefined,
+          context.request
+        );
       }
 
       clearFailures(backoffKey);
@@ -177,12 +197,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return jsonResponse(
         { ok: true, database: 'neon_live', user },
         200,
-        { 'Set-Cookie': buildSessionCookieHeader(token, context.request) }
+        { 'Set-Cookie': buildSessionCookieHeader(token, context.request) },
+        context.request
       );
     }
 
     // Demo fallback mode when DATABASE_URL is unset
-    const demoUsers = getDemoUsers();
+    const demoUsers = getDemoUsers(context.env);
     const matched = demoUsers.find(
       (u) =>
         (phone && u.phone === phone) ||
@@ -197,10 +218,16 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             error: `Invalid credentials. Too many failed attempts — please retry in ${lockSec}s.`,
           },
           429,
-          { 'Retry-After': String(lockSec) }
+          { 'Retry-After': String(lockSec) },
+          context.request
         );
       }
-      return jsonResponse({ error: 'Invalid credentials.' }, 401);
+      return jsonResponse(
+        { error: 'Invalid credentials.' },
+        401,
+        undefined,
+        context.request
+      );
     }
 
     clearFailures(backoffKey);
@@ -217,13 +244,27 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonResponse(
       { ok: true, database: 'demo_fallback', user },
       200,
-      { 'Set-Cookie': buildSessionCookieHeader(token, context.request) }
+      { 'Set-Cookie': buildSessionCookieHeader(token, context.request) },
+      context.request
     );
-  } catch {
-    return jsonResponse({ error: 'Unable to sign in' }, 500);
+  } catch (err) {
+    if (err instanceof AuthSecretNotConfiguredError) {
+      return jsonResponse(
+        { error: 'Server auth secret is not configured.' },
+        500,
+        undefined,
+        context.request
+      );
+    }
+    return jsonResponse(
+      { error: 'Unable to sign in' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('POST, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('POST, OPTIONS', context?.request);
 }

@@ -62,8 +62,7 @@ export function OrderPipelineTable({
             Order &amp; Fulfillment Pipeline
           </h2>
           <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">
-            Tap any order to inspect homestead route, 80/10/10 split, and runner
-            QC proof
+            Tap any order to inspect homestead route, 80/10/10 product split (inter-emirate courier AED 25–30 buyer-paid separately), and runner QC proof
           </p>
         </div>
 
@@ -234,7 +233,7 @@ export function OrderPipelineTable({
                   </th>
                   <th className="px-4 py-3 font-medium">4-Stage Progress</th>
                   <th className="px-6 py-3 text-right font-medium">
-                    80 / 10 / 10 Split (AED)
+                    Product 80/10/10 (AED)
                   </th>
                 </tr>
               </thead>
@@ -375,6 +374,9 @@ export function OrderPipelineTable({
                           </p>
                           <p className="text-[var(--ink-muted)]">
                             10% Ops: {order.platformShareAed}
+                          </p>
+                          <p className="text-[10px] text-[var(--ink-muted)]">
+                            +Buyer Courier (AED 25–30)
                           </p>
                         </div>
                       </td>

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useVendorStore } from '@/context/VendorStoreContext';
 import { BrandLogo } from './BrandLogo';
+import { SlidingTabPill } from './MotionPrimitives';
 
 const DESKTOP_NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
@@ -75,7 +76,7 @@ export function DashboardHeader() {
             </div>
           </Link>
 
-          {/* Desktop Navigation (6 items) */}
+          {/* Desktop Navigation (6 items) with shared SlidingTabPill */}
           <nav
             aria-label="Primary navigation"
             className="hidden items-center gap-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 md:flex"
@@ -93,15 +94,27 @@ export function DashboardHeader() {
                 <Link
                   key={href}
                   href={href}
+                  aria-current={active ? 'page' : undefined}
                   className={`mad-btn relative h-9 rounded-lg px-3 text-sm ${
-                    active ? 'mad-btn-primary' : 'mad-btn-ghost'
+                    active
+                      ? 'text-[#FAF8F5]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  <Icon className="h-4 w-4" strokeWidth={1.75} />
-                  <span>{label}</span>
+                  {active && (
+                    <SlidingTabPill
+                      layoutId="desktop-nav-active-pill"
+                      className="absolute inset-0 rounded-lg border border-[#C88A2E] bg-gradient-to-b from-[#8C2D19] to-[#762312] shadow-[inset_0_0_0_1px_rgba(250,248,245,0.18),0_1px_3px_rgba(28,25,23,0.18)] dark:border-[#E0A444] dark:from-[#B8432A] dark:to-[#9B3620]"
+                    />
+                  )}
+                  <Icon
+                    className="relative z-10 h-4 w-4"
+                    strokeWidth={active ? 2 : 1.75}
+                  />
+                  <span className="relative z-10">{label}</span>
                   {badgeCount > 0 && (
                     <span
-                      className={`ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold ${
+                      className={`relative z-10 ml-0.5 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 font-mono text-[11px] font-semibold ${
                         active
                           ? 'bg-[#FAF8F5] text-[#8C2D19]'
                           : 'bg-[#C88A2E]/20 text-[#8C2D19] dark:bg-[#E0A444]/20 dark:text-[#E0A444]'

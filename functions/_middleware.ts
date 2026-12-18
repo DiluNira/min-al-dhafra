@@ -1,4 +1,14 @@
-import type { PagesEnv } from './_lib/db';
+import { PRODUCTION_ORIGIN, type PagesEnv } from './_lib/db';
+
+/**
+ * Architecture Note — Cloudflare Worker Isolate Memory:
+ * In-memory `globalThis` structures (such as the sliding-window rate-limit
+ * buckets below and the fallback webhook event buffer) are best-effort per
+ * Cloudflare Worker isolate and reset on cold starts or across PoPs.
+ * At production scale, persistent webhook audit logs live in Neon Postgres
+ * (`whatsapp_events`) and distributed rate-limit counters move to Cloudflare KV
+ * or Cloudflare WAF Rate Limiting Rules.
+ */
 
 interface MiddlewareContext {
   request: Request;
@@ -137,15 +147,10 @@ function isAllowedOrigin(request: Request, reqUrl: URL): boolean {
   try {
     const parsed = new URL(candidate);
     if (parsed.origin === reqUrl.origin) return true;
+    if (parsed.origin === PRODUCTION_ORIGIN) return true;
 
     const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host.endsWith('.pages.dev') ||
-      host === 'minaldhafra.ae' ||
-      host.endsWith('.minaldhafra.ae')
-    ) {
+    if (host === 'localhost' || host === '127.0.0.1') {
       return true;
     }
     return false;
@@ -202,7 +207,7 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     return errorResponse('Invalid request path.', 400);
   }
 
-  // 2. Per-IP sliding-window rate limiting on /api/*
+  // 2. Per-IP sliding-window rate limiting on /api/* (best-effort per isolate)
   let rateHeaders: Record<string, string> | undefined;
   const isApi = pathname.startsWith('/api/');
 
@@ -240,7 +245,7 @@ export async function onRequest(context: MiddlewareContext): Promise<Response> {
     method === 'DELETE';
 
   if (isApi && isStateChanging) {
-    // CSRF Origin/Referer validation
+    // Strict CSRF Origin/Referer validation (exact origin, production origin, or localhost)
     if (!isAllowedOrigin(request, reqUrl)) {
       return errorResponse('Forbidden origin.', 403, rateHeaders);
     }

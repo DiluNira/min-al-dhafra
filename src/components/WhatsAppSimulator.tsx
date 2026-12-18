@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Camera,
   Check,
@@ -31,6 +33,56 @@ interface WhatsAppSimulatorProps {
   onSimulateRunnerPickup: () => void;
 }
 
+const REPLY_SPRING = {
+  type: 'spring' as const,
+  stiffness: 420,
+  damping: 28,
+  mass: 0.85,
+};
+
+function TypingIndicatorBubble({ senderLabel }: { senderLabel: string }) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <motion.div
+      key="typing-indicator"
+      initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 8, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.96 }}
+      transition={{ duration: 0.18 }}
+      role="status"
+      aria-live="polite"
+      className="ml-3 flex w-fit items-center gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3.5 py-2.5 text-xs shadow-sm sm:ml-6"
+    >
+      <span className="font-medium text-[var(--ink-secondary)]">
+        {senderLabel}
+      </span>
+      <span className="inline-flex items-center gap-1" aria-label="Typing">
+        {[0, 1, 2].map((dot) => (
+          <motion.span
+            key={dot}
+            className="h-1.5 w-1.5 rounded-full bg-[#C88A2E] dark:bg-[#E0A444]"
+            animate={
+              prefersReducedMotion
+                ? undefined
+                : {
+                    y: [0, -4, 0],
+                    opacity: [0.45, 1, 0.45],
+                  }
+            }
+            transition={{
+              duration: 0.65,
+              repeat: Infinity,
+              delay: dot * 0.14,
+              ease: 'easeInOut',
+            }}
+          />
+        ))}
+      </span>
+    </motion.div>
+  );
+}
+
 export function WhatsAppSimulator({
   vendor,
   messages,
@@ -46,6 +98,79 @@ export function WhatsAppSimulator({
     setActiveWhatsAppNumber,
     resetWhatsAppNumber,
   } = useVendorStore();
+  const prefersReducedMotion = useReducedMotion();
+
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  // Display messages chronologically (oldest -> newest at the bottom)
+  const chronologicalMessages = useMemo(
+    () => [...messages].reverse(),
+    [messages]
+  );
+
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(
+    () => new Set(chronologicalMessages.map((m) => m.id))
+  );
+  const [typingSender, setTypingSender] = useState<string | null>(null);
+  const lastVendorIdRef = useRef<string>(vendor.id);
+
+  // Immediately sync history when switching vendor
+  useEffect(() => {
+    if (lastVendorIdRef.current !== vendor.id) {
+      lastVendorIdRef.current = vendor.id;
+      setTypingSender(null);
+      setRevealedIds(new Set(chronologicalMessages.map((m) => m.id)));
+    }
+  }, [vendor.id, chronologicalMessages]);
+
+  // Queue newly arriving simulated replies with a 450ms 3-dot typing indicator
+  useEffect(() => {
+    const pending = chronologicalMessages.filter((m) => !revealedIds.has(m.id));
+    if (pending.length === 0) {
+      setTypingSender(null);
+      return;
+    }
+
+    const nextMsg = pending[0];
+    if (prefersReducedMotion) {
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        pending.forEach((m) => next.add(m.id));
+        return next;
+      });
+      setTypingSender(null);
+      return;
+    }
+
+    setTypingSender(nextMsg.senderName);
+    const timer = window.setTimeout(() => {
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        next.add(nextMsg.id);
+        return next;
+      });
+      setTypingSender(null);
+    }, 450);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [chronologicalMessages, revealedIds, prefersReducedMotion]);
+
+  const visibleMessages = useMemo(
+    () => chronologicalMessages.filter((m) => revealedIds.has(m.id)),
+    [chronologicalMessages, revealedIds]
+  );
+
+  // Smoothly auto-scroll message viewport to the latest message or typing bubble
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [visibleMessages.length, typingSender, isSending, prefersReducedMotion]);
 
   const step1Active = demoStep === 0 || demoStep === 3;
   const canRunStep2 = demoStep === 1 && !isSending;
@@ -222,73 +347,92 @@ export function WhatsAppSimulator({
         </div>
       </div>
 
-      <div className="max-h-[540px] flex-1 space-y-3 overflow-y-auto bg-[var(--bg-subtle)] p-4">
-        {messages.map((msg) => {
-          const isOutbound = msg.direction === 'outbound';
-          return (
-            <div
-              key={msg.id}
-              className={`message-enter rounded-xl border p-3.5 text-xs ${
-                isOutbound
-                  ? 'ml-3 border-[var(--border-hairline)] bg-[var(--bg-raised)] sm:ml-6'
-                  : 'mr-3 border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:mr-6'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-semibold text-[var(--ink-primary)]">
-                    {msg.senderName}
-                  </span>
-                  <span className="heritage-pill-badge rounded px-1.5 py-0.5 font-mono text-[10px]">
-                    {msg.senderRole}
-                  </span>
-                </div>
-                <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
-                  <span>{msg.timestamp}</span>
-                  <CheckCheck
-                    className="h-3.5 w-3.5 text-[#15803D] dark:text-[#22C55E]"
-                    strokeWidth={1.75}
-                  />
-                </div>
-              </div>
-
-              {msg.bodyAr && (
-                <p
-                  lang="ar"
-                  dir="rtl"
-                  className="mt-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-arabic text-[13px] font-medium leading-relaxed text-[#8C2D19] dark:text-[#E0A444]"
-                >
-                  {msg.bodyAr}
-                </p>
-              )}
-
-              <p className="mt-2 leading-relaxed text-[var(--ink-primary)]">
-                {msg.bodyEn}
-              </p>
-
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2 font-mono text-[10px] text-[var(--ink-muted)]">
-                <div className="flex items-center gap-2">
-                  {msg.orderId && (
+      <div
+        ref={viewportRef}
+        className="max-h-[540px] flex-1 space-y-3 overflow-y-auto bg-[var(--bg-subtle)] p-4"
+      >
+        <AnimatePresence initial={false}>
+          {visibleMessages.map((msg) => {
+            const isOutbound = msg.direction === 'outbound';
+            return (
+              <motion.div
+                key={msg.id}
+                layout="position"
+                initial={
+                  prefersReducedMotion
+                    ? false
+                    : { opacity: 0, y: 8, scale: 0.96 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={REPLY_SPRING}
+                className={`rounded-xl border p-3.5 text-xs ${
+                  isOutbound
+                    ? 'ml-3 border-[var(--border-hairline)] bg-[var(--bg-raised)] sm:ml-6'
+                    : 'mr-3 border-[var(--border-hairline)] bg-[var(--bg-surface)] sm:mr-6'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-[var(--ink-primary)]">
-                      {msg.orderId}
+                      {msg.senderName}
                     </span>
-                  )}
-                  {msg.attachmentLabel && (
-                    <span className="inline-flex items-center gap-1 text-[#15803D] dark:text-[#22C55E]">
-                      <Camera className="h-3 w-3" strokeWidth={1.75} />
-                      {msg.attachmentLabel}
+                    <span className="heritage-pill-badge rounded px-1.5 py-0.5 font-mono text-[10px]">
+                      {msg.senderRole}
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
+                    <span>{msg.timestamp}</span>
+                    <CheckCheck
+                      className="h-3.5 w-3.5 text-[#15803D] dark:text-[#22C55E]"
+                      strokeWidth={1.75}
+                    />
+                  </div>
+                </div>
+
+                {msg.bodyAr && (
+                  <p
+                    lang="ar"
+                    dir="rtl"
+                    className="mt-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-arabic text-[13px] font-medium leading-relaxed text-[#8C2D19] dark:text-[#E0A444]"
+                  >
+                    {msg.bodyAr}
+                  </p>
+                )}
+
+                <p className="mt-2 leading-relaxed text-[var(--ink-primary)]">
+                  {msg.bodyEn}
+                </p>
+
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2 font-mono text-[10px] text-[var(--ink-muted)]">
+                  <div className="flex items-center gap-2">
+                    {msg.orderId && (
+                      <span className="font-semibold text-[var(--ink-primary)]">
+                        {msg.orderId}
+                      </span>
+                    )}
+                    {msg.attachmentLabel && (
+                      <span className="inline-flex items-center gap-1 text-[#15803D] dark:text-[#22C55E]">
+                        <Camera className="h-3 w-3" strokeWidth={1.75} />
+                        {msg.attachmentLabel}
+                      </span>
+                    )}
+                  </div>
+                  {msg.webhookStatus && (
+                    <span className="text-[#15803D] dark:text-[#22C55E]">
+                      Webhook {msg.webhookStatus}
                     </span>
                   )}
                 </div>
-                {msg.webhookStatus && (
-                  <span className="text-[#15803D] dark:text-[#22C55E]">
-                    Webhook {msg.webhookStatus}
-                  </span>
-                )}
-              </div>
-            </div>
-          );
-        })}
+              </motion.div>
+            );
+          })}
+
+          {(typingSender || isSending) && (
+            <TypingIndicatorBubble
+              senderLabel={typingSender ?? 'Min Al Dhafra Bot'}
+            />
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );

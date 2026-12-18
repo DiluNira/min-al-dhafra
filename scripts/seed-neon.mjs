@@ -158,7 +158,7 @@ async function loadJsonFile(sql, filePath, defaultSource) {
           ${v.arabic_name || ''},
           ${v.category || 'Heritage Goods'},
           ${v.location || 'Al Dhafra'},
-          ${v.whatsapp_number || '+971569366806'},
+          ${v.whatsapp_number || process.env.ADMIN_WHATSAPP_NUMBER || '+971500000000'},
           ${v.jar_sku || ''},
           ${v.pass_prefix || ''},
           ${ds}

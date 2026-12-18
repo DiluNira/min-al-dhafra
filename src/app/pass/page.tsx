@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { InteractiveWalletTilt } from '@/components/MotionPrimitives';
 import { useVendorStore } from '@/context/VendorStoreContext';
 import {
   buildWhatsAppDeepLink,
@@ -135,6 +136,39 @@ function MobileWalletPassInner() {
   }, [fetchLivePass, requestedId]);
 
   const serial = pass.pass_code || pass.id;
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkSigning = async () => {
+      try {
+        const res = await fetch(
+          `/api/passes/pkpass?id=${encodeURIComponent(serial)}&format=json`,
+          { cache: 'no-store' }
+        );
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          signed?: boolean;
+          missingEnvVars?: string[];
+          archiveSizeBytes?: number;
+        };
+        if (!cancelled) {
+          setWalletStatus({
+            signed: Boolean(data.signed),
+            missingEnvVars: data.missingEnvVars,
+            archiveSizeBytes: data.archiveSizeBytes,
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setWalletStatus({ signed: false });
+        }
+      }
+    };
+    void checkSigning();
+    return () => {
+      cancelled = true;
+    };
+  }, [serial]);
   const passUrl = `${PUBLIC_PASS_BASE}?id=${encodeURIComponent(serial)}`;
   const targetWhatsApp = pass.whatsapp_number || activeWhatsAppNumber;
   const formattedWhatsApp = formatWhatsAppDisplay(targetWhatsApp);
@@ -433,7 +467,8 @@ function MobileWalletPassInner() {
         </div>
       )}
 
-      {/* Authentic Apple Wallet Coupon Pass Card */}
+      {/* Authentic Apple Wallet Coupon Pass Card with pointer-reactive 3D tilt & saffron-gold foil shimmer */}
+      <InteractiveWalletTilt className="rounded-[28px]">
       <section className="overflow-hidden rounded-[28px] border border-[#E0A444]/45 bg-[#1C1917] text-[#FAF8F5] shadow-xl ring-1 ring-inset ring-[#E0A444]/20">
         {/* Top Liwa Terracotta Strip */}
         <div className="h-2 w-full bg-gradient-to-r from-[#8C2D19] via-[#C88A2E] to-[#8C2D19]" />
@@ -560,6 +595,7 @@ function MobileWalletPassInner() {
           </div>
         </div>
       </section>
+      </InteractiveWalletTilt>
 
       {/* Live Stamp Confirmation Toast */}
       {stampToast && (
@@ -572,7 +608,7 @@ function MobileWalletPassInner() {
         </div>
       )}
 
-      {/* 4 Working Mobile Actions */}
+      {/* Primary Working Demo Actions: 1-Tap QR WhatsApp Reorder + Save Pass Card PNG + Live Stamp */}
       <div className="space-y-2.5">
         {/* 1. 1-Tap WhatsApp Reorder */}
         <a
@@ -582,17 +618,30 @@ function MobileWalletPassInner() {
           className="mad-btn mad-btn-whatsapp min-h-[54px] w-full rounded-2xl px-5 text-base"
         >
           <MessageCircle className="h-5 w-5 shrink-0" strokeWidth={2} />
-          <span>1-Tap WhatsApp Reorder</span>
+          <span>1-Tap QR WhatsApp Reorder</span>
         </a>
 
-        {/* 2. Stamp / Redeem Coupon (Live Neon DB) */}
+        {/* 2. Save Pass Card PNG (Primary offline/mobile wallet artifact) */}
+        <button
+          type="button"
+          onClick={() => void handleSavePng()}
+          disabled={savingPng}
+          className="mad-btn mad-btn-primary min-h-[54px] w-full rounded-2xl px-5 text-base"
+        >
+          <ImageDown className="h-5 w-5 shrink-0" strokeWidth={1.9} />
+          <span>
+            {savingPng ? 'Rendering Pass PNG…' : 'Save Pass Card PNG'}
+          </span>
+        </button>
+
+        {/* 3. Stamp / Redeem Coupon (Live DB) */}
         <button
           type="button"
           onClick={() => void handleStampCoupon()}
           disabled={stamping}
-          className="mad-btn mad-btn-primary min-h-[54px] w-full rounded-2xl px-5 text-base"
+          className="mad-btn mad-btn-secondary min-h-[50px] w-full rounded-2xl px-5 text-sm"
         >
-          <Stamp className="h-5 w-5 shrink-0" strokeWidth={1.9} />
+          <Stamp className="h-4 w-4 shrink-0" strokeWidth={1.9} />
           <span>
             {stamping
               ? 'Syncing Stamp to Neon…'
@@ -600,58 +649,75 @@ function MobileWalletPassInner() {
           </span>
         </button>
 
-        {/* 3 & 4. Save PNG to Photos + Add to Apple Wallet (.pkpass) */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => void handleSavePng()}
-            disabled={savingPng}
-            className="mad-btn mad-btn-secondary min-h-[52px] w-full rounded-2xl px-4 text-sm"
-          >
-            <ImageDown className="h-4 w-4 shrink-0" strokeWidth={1.9} />
-            <span>
-              {savingPng ? 'Rendering PNG…' : 'Save Card to Photos'}
-            </span>
-          </button>
-
+        {/* 4. Apple Wallet (.pkpass) — Clearly badged as Unsigned Preview when signing.signed === false */}
+        {walletStatus?.signed ? (
           <button
             type="button"
             onClick={() => void handleAppleWalletClick()}
             disabled={checkingWallet}
-            className="mad-btn mad-btn-secondary min-h-[52px] w-full rounded-2xl px-4 text-sm"
+            className="mad-btn mad-btn-secondary min-h-[50px] w-full rounded-2xl px-4 text-sm"
           >
             <Wallet className="h-4 w-4 shrink-0" strokeWidth={1.9} />
             <span>
-              {checkingWallet
-                ? 'Checking Pass…'
-                : 'Add to Apple Wallet'}
+              {checkingWallet ? 'Checking Pass…' : 'Add to Apple Wallet (.pkpass)'}
             </span>
           </button>
-        </div>
-      </div>
-
-      {/* Apple Wallet Signing Status & Home Screen Fallback */}
-      {showWalletGuide && walletStatus && !walletStatus.signed && (
-        <section className="heritage-card rounded-2xl p-4 space-y-3 text-xs">
-          <p className="leading-relaxed text-[var(--ink-secondary)]">
-            Apple requires a paid Apple Developer Pass Type ID certificate to
-            cryptographically sign <code className="font-mono">.pkpass</code>{' '}
-            files for direct iOS Wallet import.
-          </p>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <a
-              href={pkpassDownloadUrl}
-              download={`${serial}.pkpass`}
-              className="mad-btn mad-btn-primary h-10 flex-1 rounded-xl px-3 text-xs"
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-              <span>Download Spec-Ready .pkpass</span>
-            </a>
-            <div className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 text-center font-medium text-[var(--ink-primary)]">
-              <Share className="h-3.5 w-3.5 shrink-0 text-[#C88A2E]" strokeWidth={1.9} />
-              <span>Or tap Share → Add to Home Screen</span>
+        ) : (
+          <div className="rounded-2xl border border-[#C88A2E]/35 bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ink-primary)]">
+                <Wallet className="h-4 w-4 text-[#C88A2E]" strokeWidth={1.9} />
+                <span>Apple Wallet (.pkpass)</span>
+              </div>
+              <span className="rounded-full border border-[#C88A2E]/40 bg-[#C88A2E]/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
+                Unsigned Preview
+              </span>
+            </div>
+            <p className="text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+              Unsigned Preview (requires Apple Pass Type ID certificate for iOS
+              Wallet). Use the Mobile Web Pass above, 1-Tap QR WhatsApp Reorder,
+              or Save Pass Card PNG for instant phone demos.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setShowWalletGuide((prev) => !prev)}
+                className="mad-btn mad-btn-secondary h-9 flex-1 rounded-xl px-3 text-xs"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+                <span>
+                  {showWalletGuide
+                    ? 'Hide Unsigned Preview Options'
+                    : 'Inspect Unsigned .pkpass Preview'}
+                </span>
+              </button>
+              <div className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-center text-[11px] font-medium text-[var(--ink-primary)]">
+                <Share className="h-3.5 w-3.5 shrink-0 text-[#C88A2E]" strokeWidth={1.9} />
+                <span>Share → Add to Home Screen</span>
+              </div>
             </div>
           </div>
+        )}
+      </div>
+
+      {/* Optional developer download for Unsigned Preview archive */}
+      {showWalletGuide && !walletStatus?.signed && (
+        <section className="heritage-card rounded-2xl p-4 space-y-2.5 text-xs">
+          <p className="leading-relaxed text-[var(--ink-secondary)]">
+            For technical inspection on desktop, you can download the spec-valid
+            ZIP archive (<code className="font-mono">pass.json</code> +{' '}
+            <code className="font-mono">manifest.json</code>). iOS Safari
+            requires a signed Apple Pass Type ID certificate to import into
+            Apple Wallet.
+          </p>
+          <a
+            href={pkpassDownloadUrl}
+            download={`${serial}-unsigned-preview.pkpass`}
+            className="mad-btn mad-btn-secondary h-10 w-full rounded-xl px-3 text-xs"
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
+            <span>Download Unsigned Preview (.pkpass ZIP)</span>
+          </a>
         </section>
       )}
     </div>

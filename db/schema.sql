@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS vendors (
   arabic_name TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT 'Heritage Goods',
   location TEXT NOT NULL DEFAULT 'Al Dhafra',
-  whatsapp_number TEXT NOT NULL DEFAULT '+971569366806',
+  whatsapp_number TEXT NOT NULL DEFAULT '+971500000000',
   jar_sku TEXT NOT NULL DEFAULT '',
   pass_prefix TEXT NOT NULL DEFAULT '',
   data_source TEXT NOT NULL DEFAULT 'real' CHECK (data_source IN ('real', 'test', 'simulated')),

@@ -10,6 +10,8 @@ export interface PagesEnv {
   WHATSAPP_ACCESS_TOKEN?: string;
   WHATSAPP_PHONE_NUMBER_ID?: string;
   WHATSAPP_VERIFY_TOKEN?: string;
+  WHATSAPP_APP_SECRET?: string;
+  ADMIN_WHATSAPP_NUMBER?: string;
   APPLE_PASS_CERT_PEM?: string;
   APPLE_PASS_KEY_PEM?: string;
   APPLE_WWDR_CERT_PEM?: string;
@@ -29,13 +31,89 @@ export type DataSourceTag = 'real' | 'test' | 'simulated';
 export type DbOrderStatus = 'new' | 'preparing' | 'runner_assigned' | 'delivered';
 export type UiOrderStage = 'PAID' | 'WHATSAPP_SENT' | 'VENDOR_READY' | 'DISPATCHED';
 
-export const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'X-Content-Type-Options': 'nosniff',
-  'Cache-Control': 'no-store',
-};
+export const DEFAULT_ADMIN_WHATSAPP_FALLBACK = '+971500000000';
+export const DEFAULT_ADMIN_WHATSAPP_DIGITS_FALLBACK = '971500000000';
+
+export const PRODUCTION_ORIGIN = 'https://min-al-dhafra.pages.dev';
+
+const ALLOWED_CORS_ORIGINS = new Set<string>([
+  PRODUCTION_ORIGIN,
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+]);
+
+/**
+ * Strict CORS allowlist helper matching the request Origin against the exact
+ * production origin plus local dev origins, always emitting `Vary: Origin`.
+ */
+export function getCorsHeaders(
+  request?: Request | null,
+  methods = 'GET, POST, PATCH, DELETE, OPTIONS'
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Methods': methods,
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin',
+  };
+
+  const origin = request?.headers.get('origin')?.trim();
+  if (origin) {
+    if (ALLOWED_CORS_ORIGINS.has(origin)) {
+      headers['Access-Control-Allow-Origin'] = origin;
+      headers['Access-Control-Allow-Credentials'] = 'true';
+    }
+  } else {
+    headers['Access-Control-Allow-Origin'] = PRODUCTION_ORIGIN;
+  }
+
+  return headers;
+}
+
+export function getAdminWhatsAppNumber(env?: PagesEnv | null): string {
+  return (
+    normalizePhone(env?.ADMIN_WHATSAPP_NUMBER) || DEFAULT_ADMIN_WHATSAPP_FALLBACK
+  );
+}
+
+export function getAdminWhatsAppDigits(env?: PagesEnv | null): string {
+  const normalized = getAdminWhatsAppNumber(env);
+  const digits = normalized.replace(/[^0-9]/g, '').slice(0, 15);
+  return digits.length >= 7 ? digits : DEFAULT_ADMIN_WHATSAPP_DIGITS_FALLBACK;
+}
+
+/**
+ * Masks phone numbers on unauthenticated public GET responses.
+ * Example: "+971509981122" -> "+971••••••22"
+ */
+export function maskPhone(input: unknown): string {
+  if (typeof input !== 'string') return '';
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  const digits = trimmed.replace(/[^0-9]/g, '');
+  if (digits.length < 4) return '••••';
+  const prefix = digits.startsWith('971') ? '+971' : `+${digits.slice(0, 2)}`;
+  const last2 = digits.slice(-2);
+  return `${prefix}••••••${last2}`;
+}
+
+/**
+ * Masks customer names on unauthenticated public GET responses.
+ * Example: "Fatima Al Mazrouei" -> "Fatima M." | "Sharjah Tourist" -> "Sharjah T."
+ */
+export function maskCustomerName(input: unknown): string {
+  if (typeof input !== 'string') return 'Verified Buyer';
+  const clean = input.trim();
+  if (!clean) return 'Verified Buyer';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) {
+    return 'Verified Buyer';
+  }
+  const first = parts[0];
+  const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || '';
+  return lastInitial ? `${first} ${lastInitial}.` : 'Verified Buyer';
+}
 
 /**
  * Edge-safe Neon serverless SQL client factory.
@@ -61,35 +139,38 @@ export function getDatabaseMode(env?: PagesEnv | null): DatabaseMode {
 export function jsonResponse(
   body: unknown,
   status = 200,
-  extraHeaders?: Record<string, string>
+  extraHeaders?: Record<string, string>,
+  request?: Request | null
 ): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      ...CORS_HEADERS,
+      ...getCorsHeaders(request),
       ...extraHeaders,
     },
   });
 }
 
 export function optionsResponse(
-  methods = 'GET, POST, PATCH, DELETE, OPTIONS'
+  methods = 'GET, POST, PATCH, DELETE, OPTIONS',
+  request?: Request | null
 ): Response {
   return new Response(null, {
     status: 204,
-    headers: {
-      ...CORS_HEADERS,
-      'Access-Control-Allow-Methods': methods,
-    },
+    headers: getCorsHeaders(request, methods),
   });
 }
 
-export function methodNotAllowed(allow = 'GET, POST, OPTIONS'): Response {
+export function methodNotAllowed(
+  allow = 'GET, POST, OPTIONS',
+  request?: Request | null
+): Response {
   return jsonResponse(
     { error: 'Method not allowed' },
     405,
-    { Allow: allow, 'Access-Control-Allow-Methods': allow }
+    { Allow: allow, 'Access-Control-Allow-Methods': allow },
+    request
   );
 }
 
@@ -131,8 +212,9 @@ export function sanitizeDataSource(
 }
 
 /**
- * Exact 80/10/10 split calculation:
+ * Exact 80/10/10 product subtotal split calculation:
  * 80% Family Artisan, 10% Local Youth Runner, 10% Platform Operations.
+ * (Inter-emirate courier delivery AED 25-30 is buyer-paid separately.)
  */
 export function calculateSplit(totalAed: number): {
   familyShareAed: number;
@@ -248,7 +330,7 @@ const DEFAULT_DEMO_VENDORS: DemoVendorRow[] = [
     arabic_name: 'مطبخ أم سعيد في ليوا',
     category: 'Dukhoon & Khalas Dates',
     location: "Mezaira'a",
-    whatsapp_number: '+971569366806',
+    whatsapp_number: DEFAULT_ADMIN_WHATSAPP_FALLBACK,
     jar_sku: 'LIF-B14-DUK',
     pass_prefix: 'MAD-2026-0142',
     data_source: 'simulated',
@@ -260,7 +342,7 @@ const DEFAULT_DEMO_VENDORS: DemoVendorRow[] = [
     arabic_name: 'نول أم راشد للسدو',
     category: 'Al Sadu Crafts',
     location: 'Madinat Zayed',
-    whatsapp_number: '+971569366806',
+    whatsapp_number: DEFAULT_ADMIN_WHATSAPP_FALLBACK,
     jar_sku: 'LIF-C07-SAD',
     pass_prefix: 'MAD-2026-0098',
     data_source: 'simulated',
@@ -272,7 +354,7 @@ const DEFAULT_DEMO_VENDORS: DemoVendorRow[] = [
     arabic_name: 'منحل صحراء الظفرة',
     category: 'Sidr Honey & Ghee',
     location: 'Liwa Oasis',
-    whatsapp_number: '+971569366806',
+    whatsapp_number: DEFAULT_ADMIN_WHATSAPP_FALLBACK,
     jar_sku: 'LIF-A19-HNY',
     pass_prefix: 'MAD-2026-0116',
     data_source: 'simulated',

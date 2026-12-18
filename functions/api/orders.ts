@@ -5,6 +5,8 @@ import {
   getDb,
   getDemoOrders,
   jsonResponse,
+  maskCustomerName,
+  maskPhone,
   methodNotAllowed,
   normalizePhone,
   optionsResponse,
@@ -51,12 +53,21 @@ interface PatchOrderPayload {
   runner_name?: string;
 }
 
-function serializeOrder(row: DemoOrderRow) {
+function serializeOrder(row: DemoOrderRow, maskPii = false) {
+  const customerName = maskPii
+    ? maskCustomerName(row.customer_name)
+    : row.customer_name;
+  const customerPhone = maskPii
+    ? maskPhone(row.customer_phone)
+    : row.customer_phone;
+
   return {
     ...row,
+    customer_name: customerName,
+    customer_phone: customerPhone,
     vendorId: row.vendor_id,
-    customerName: row.customer_name,
-    customerPhone: row.customer_phone,
+    customerName,
+    customerPhone,
     touristCity: row.customer_city,
     items: row.item_name,
     totalAed: Number(row.total_aed),
@@ -71,8 +82,8 @@ function serializeOrder(row: DemoOrderRow) {
   };
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, POST, PATCH, DELETE, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('GET, POST, PATCH, DELETE, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -80,6 +91,13 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const url = new URL(context.request.url);
     const vendorId = url.searchParams.get('vendorId')?.trim() || '';
     const dataSource = url.searchParams.get('dataSource')?.trim() || '';
+    const includeTestParam = url.searchParams.get('includeTest')?.trim() || '';
+    const includeTest = includeTestParam === '1' || includeTestParam === 'true';
+    const authenticated = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    const maskPii = !authenticated;
     const sql = getDb(context.env);
 
     if (sql) {
@@ -96,6 +114,16 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
                  status, runner_name, data_source, created_at, updated_at
           FROM orders
           WHERE vendor_id = ${vendorId} AND data_source = ${dataSource}
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
+      } else if (vendorId && !includeTest) {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          WHERE vendor_id = ${vendorId} AND data_source != 'test'
           ORDER BY created_at DESC
           LIMIT 100
         `) as DemoOrderRow[];
@@ -119,6 +147,16 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           ORDER BY created_at DESC
           LIMIT 100
         `) as DemoOrderRow[];
+      } else if (!includeTest) {
+        rows = (await sql`
+          SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                 total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                 status, runner_name, data_source, created_at, updated_at
+          FROM orders
+          WHERE data_source != 'test'
+          ORDER BY created_at DESC
+          LIMIT 100
+        `) as DemoOrderRow[];
       } else {
         rows = (await sql`
           SELECT id, vendor_id, customer_name, customer_phone, customer_city, item_name,
@@ -130,11 +168,17 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `) as DemoOrderRow[];
       }
 
-      return jsonResponse({
-        ok: true,
-        database: 'neon_live',
-        orders: rows.map(serializeOrder),
-      });
+      return jsonResponse(
+        {
+          ok: true,
+          database: 'neon_live',
+          authenticated,
+          orders: rows.map((row) => serializeOrder(row, maskPii)),
+        },
+        200,
+        undefined,
+        context.request
+      );
     }
 
     let demoOrders = getDemoOrders();
@@ -147,15 +191,28 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       dataSource === 'simulated'
     ) {
       demoOrders = demoOrders.filter((o) => o.data_source === dataSource);
+    } else if (!includeTest) {
+      demoOrders = demoOrders.filter((o) => o.data_source !== 'test');
     }
 
-    return jsonResponse({
-      ok: true,
-      database: 'demo_fallback',
-      orders: demoOrders.map(serializeOrder),
-    });
+    return jsonResponse(
+      {
+        ok: true,
+        database: 'demo_fallback',
+        authenticated,
+        orders: demoOrders.map((row) => serializeOrder(row, maskPii)),
+      },
+      200,
+      undefined,
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Failed to load orders' }, 500);
+    return jsonResponse(
+      { error: 'Failed to load orders' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
@@ -164,8 +221,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const raw = await context.request.text();
     const parsed = parseJsonBody<CreateOrderPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse(
+        { error: parsed.error },
+        400,
+        undefined,
+        context.request
+      );
     }
+
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
 
     const body = parsed.data;
     const vendorId = sanitizeIdentifier(
@@ -180,12 +247,19 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const rawTotal = Number(body.totalAed ?? body.total_aed);
 
     if (!itemName) {
-      return jsonResponse({ error: 'Item name is required.' }, 400);
+      return jsonResponse(
+        { error: 'Item name is required.' },
+        400,
+        undefined,
+        context.request
+      );
     }
     if (!Number.isFinite(rawTotal) || rawTotal < 1 || rawTotal > 50_000) {
       return jsonResponse(
         { error: 'totalAed must be a number between 1 and 50000.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
 
@@ -210,7 +284,10 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         body.customerCity ?? body.customer_city ?? body.touristCity,
         60
       ) || 'Dubai';
-    const status: DbOrderStatus = uiStageToDbStatus(body.status ?? body.stage);
+    // Public unauthenticated reorders always start at 'new'; only authenticated sessions can set other statuses
+    const status: DbOrderStatus = authorized
+      ? uiStageToDbStatus(body.status ?? body.stage)
+      : 'new';
     const runnerName =
       sanitizeText(body.runnerName ?? body.runner_name, 80) ||
       'Khaled Al Mazrouei';
@@ -221,33 +298,67 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     const sql = getDb(context.env);
     if (sql) {
-      const inserted = (await sql`
-        INSERT INTO orders (
-          id, vendor_id, customer_name, customer_phone, customer_city, item_name,
-          total_aed, family_share_aed, runner_share_aed, platform_share_aed,
-          status, runner_name, data_source
-        )
-        VALUES (
-          ${id}, ${vendorId}, ${customerName}, ${customerPhone}, ${customerCity}, ${itemName},
-          ${totalAed}, ${familyShareAed}, ${runnerShareAed}, ${platformShareAed},
-          ${status}, ${runnerName}, ${dataSource}
-        )
-        ON CONFLICT (id) DO UPDATE SET
-          status = EXCLUDED.status,
-          runner_name = EXCLUDED.runner_name,
-          updated_at = NOW()
-        RETURNING id, vendor_id, customer_name, customer_phone, customer_city, item_name,
-                  total_aed, family_share_aed, runner_share_aed, platform_share_aed,
-                  status, runner_name, data_source, created_at, updated_at
-      `) as DemoOrderRow[];
+      let inserted: DemoOrderRow[];
+      if (authorized) {
+        inserted = (await sql`
+          INSERT INTO orders (
+            id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+            total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+            status, runner_name, data_source
+          )
+          VALUES (
+            ${id}, ${vendorId}, ${customerName}, ${customerPhone}, ${customerCity}, ${itemName},
+            ${totalAed}, ${familyShareAed}, ${runnerShareAed}, ${platformShareAed},
+            ${status}, ${runnerName}, ${dataSource}
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            status = EXCLUDED.status,
+            runner_name = EXCLUDED.runner_name,
+            updated_at = NOW()
+          RETURNING id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                    total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                    status, runner_name, data_source, created_at, updated_at
+        `) as DemoOrderRow[];
+      } else {
+        inserted = (await sql`
+          INSERT INTO orders (
+            id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+            total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+            status, runner_name, data_source
+          )
+          VALUES (
+            ${id}, ${vendorId}, ${customerName}, ${customerPhone}, ${customerCity}, ${itemName},
+            ${totalAed}, ${familyShareAed}, ${runnerShareAed}, ${platformShareAed},
+            ${status}, ${runnerName}, ${dataSource}
+          )
+          ON CONFLICT (id) DO NOTHING
+          RETURNING id, vendor_id, customer_name, customer_phone, customer_city, item_name,
+                    total_aed, family_share_aed, runner_share_aed, platform_share_aed,
+                    status, runner_name, data_source, created_at, updated_at
+        `) as DemoOrderRow[];
+
+        if (inserted.length === 0) {
+          return jsonResponse(
+            {
+              error:
+                'Order ID already exists. Sign in to update an existing order.',
+            },
+            409,
+            undefined,
+            context.request
+          );
+        }
+      }
 
       return jsonResponse(
         {
           ok: true,
           database: 'neon_live',
-          order: serializeOrder(inserted[0]),
+          order: serializeOrder(inserted[0], false),
         },
-        201
+        201,
+        undefined,
+        context.request
       );
     }
 
@@ -273,6 +384,17 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const demoOrders = getDemoOrders();
     const existingIdx = demoOrders.findIndex((o) => o.id === id);
     if (existingIdx >= 0) {
+      if (!authorized) {
+        return jsonResponse(
+          {
+            error:
+              'Order ID already exists. Sign in to update an existing order.',
+          },
+          409,
+          undefined,
+          context.request
+        );
+      }
       demoOrders[existingIdx] = record;
     } else {
       demoOrders.unshift(record);
@@ -282,12 +404,19 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       {
         ok: true,
         database: 'demo_fallback',
-        order: serializeOrder(record),
+        order: serializeOrder(record, false),
       },
-      201
+      201,
+      undefined,
+      context.request
     );
   } catch {
-    return jsonResponse({ error: 'Failed to create order' }, 500);
+    return jsonResponse(
+      { error: 'Failed to create order' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
@@ -300,20 +429,32 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if (!authorized) {
       return jsonResponse(
         { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
-        401
+        401,
+        undefined,
+        context.request
       );
     }
 
     const raw = await context.request.text();
     const parsed = parseJsonBody<PatchOrderPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse(
+        { error: parsed.error },
+        400,
+        undefined,
+        context.request
+      );
     }
 
     const body = parsed.data;
     const id = sanitizeIdentifier(body.id ?? body.orderId, '', 32);
     if (!id) {
-      return jsonResponse({ error: 'Order id is required.' }, 400);
+      return jsonResponse(
+        { error: 'Order id is required.' },
+        400,
+        undefined,
+        context.request
+      );
     }
 
     const hasStatus = body.status !== undefined || body.stage !== undefined;
@@ -329,7 +470,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if (!nextStatus && !nextRunner) {
       return jsonResponse(
         { error: 'Provide status/stage or runnerName to update.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
 
@@ -348,33 +491,58 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       `) as DemoOrderRow[];
 
       if (updated.length === 0) {
-        return jsonResponse({ error: 'Order not found.' }, 404);
+        return jsonResponse(
+          { error: 'Order not found.' },
+          404,
+          undefined,
+          context.request
+        );
       }
 
-      return jsonResponse({
-        ok: true,
-        database: 'neon_live',
-        order: serializeOrder(updated[0]),
-      });
+      return jsonResponse(
+        {
+          ok: true,
+          database: 'neon_live',
+          order: serializeOrder(updated[0], false),
+        },
+        200,
+        undefined,
+        context.request
+      );
     }
 
     const demoOrders = getDemoOrders();
     const target = demoOrders.find((o) => o.id === id);
     if (!target) {
-      return jsonResponse({ error: 'Order not found.' }, 404);
+      return jsonResponse(
+        { error: 'Order not found.' },
+        404,
+        undefined,
+        context.request
+      );
     }
 
     if (nextStatus) target.status = nextStatus;
     if (nextRunner) target.runner_name = nextRunner;
     target.updated_at = new Date().toISOString();
 
-    return jsonResponse({
-      ok: true,
-      database: 'demo_fallback',
-      order: serializeOrder(target),
-    });
+    return jsonResponse(
+      {
+        ok: true,
+        database: 'demo_fallback',
+        order: serializeOrder(target, false),
+      },
+      200,
+      undefined,
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Failed to update order' }, 500);
+    return jsonResponse(
+      { error: 'Failed to update order' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
@@ -387,14 +555,21 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     if (!authorized) {
       return jsonResponse(
         { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
-        401
+        401,
+        undefined,
+        context.request
       );
     }
 
     const url = new URL(context.request.url);
     const id = sanitizeIdentifier(url.searchParams.get('id'), '', 32);
     if (!id) {
-      return jsonResponse({ error: 'Order id query parameter is required.' }, 400);
+      return jsonResponse(
+        { error: 'Order id query parameter is required.' },
+        400,
+        undefined,
+        context.request
+      );
     }
 
     const sql = getDb(context.env);
@@ -406,25 +581,50 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
       `) as Array<{ id: string }>;
 
       if (deleted.length === 0) {
-        return jsonResponse({ error: 'Order not found.' }, 404);
+        return jsonResponse(
+          { error: 'Order not found.' },
+          404,
+          undefined,
+          context.request
+        );
       }
 
-      return jsonResponse({ ok: true, database: 'neon_live', deletedId: id });
+      return jsonResponse(
+        { ok: true, database: 'neon_live', deletedId: id },
+        200,
+        undefined,
+        context.request
+      );
     }
 
     const demoOrders = getDemoOrders();
     const idx = demoOrders.findIndex((o) => o.id === id);
     if (idx === -1) {
-      return jsonResponse({ error: 'Order not found.' }, 404);
+      return jsonResponse(
+        { error: 'Order not found.' },
+        404,
+        undefined,
+        context.request
+      );
     }
     demoOrders.splice(idx, 1);
 
-    return jsonResponse({ ok: true, database: 'demo_fallback', deletedId: id });
+    return jsonResponse(
+      { ok: true, database: 'demo_fallback', deletedId: id },
+      200,
+      undefined,
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Failed to delete order' }, 500);
+    return jsonResponse(
+      { error: 'Failed to delete order' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, POST, PATCH, DELETE, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('GET, POST, PATCH, DELETE, OPTIONS', context?.request);
 }

@@ -2,6 +2,7 @@
 
 import { MapPin, Sparkles } from 'lucide-react';
 import { useVendorStore } from '@/context/VendorStoreContext';
+import { SlidingTabPill } from './MotionPrimitives';
 
 export function VendorSegmentedBar() {
   const { vendors, selectedVendorId, activeVendor, selectVendor } =
@@ -47,11 +48,11 @@ export function VendorSegmentedBar() {
           </p>
         </div>
 
-        {/* Segmented Heritage Vendor Pills */}
+        {/* Segmented Heritage Vendor Pills with shared SlidingTabPill */}
         <div
           role="tablist"
           aria-label="Switch Al Dhafra artisan vendor"
-          className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 lg:flex lg:flex-wrap"
+          className="grid grid-cols-1 gap-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-1 sm:grid-cols-3 lg:flex lg:flex-wrap"
         >
           {vendors.map((vendor) => {
             const isSelected = vendor.id === selectedVendorId;
@@ -62,15 +63,23 @@ export function VendorSegmentedBar() {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => selectVendor(vendor.id)}
-                className={`mad-btn min-h-[44px] flex-col items-start justify-center gap-0.5 px-3.5 py-2 text-left text-xs ${
-                  isSelected ? 'mad-btn-primary' : 'mad-btn-secondary'
+                className={`mad-btn relative min-h-[44px] flex-col items-start justify-center gap-0.5 rounded-lg px-3.5 py-2 text-left text-xs ${
+                  isSelected
+                    ? 'text-[#FAF8F5]'
+                    : 'text-[var(--ink-primary)] hover:bg-[var(--bg-raised)]'
                 }`}
               >
-                <span className="block truncate font-semibold">
+                {isSelected && (
+                  <SlidingTabPill
+                    layoutId="vendor-segmented-active-pill"
+                    className="absolute inset-0 rounded-lg border border-[#C88A2E] bg-gradient-to-b from-[#8C2D19] to-[#762312] shadow-[inset_0_0_0_1px_rgba(250,248,245,0.18),0_2px_6px_rgba(28,25,23,0.16)] dark:border-[#E0A444] dark:from-[#B8432A] dark:to-[#9B3620]"
+                  />
+                )}
+                <span className="relative z-10 block truncate font-semibold">
                   {vendor.name}
                 </span>
                 <span
-                  className={`block truncate font-mono text-[10px] font-normal ${
+                  className={`relative z-10 block truncate font-mono text-[10px] font-normal ${
                     isSelected
                       ? 'text-[#FAF8F5]/85'
                       : 'text-[var(--ink-muted)]'

@@ -1,8 +1,11 @@
+import { isAuthenticatedOrBearer } from '../_lib/auth';
 import {
+  getAdminWhatsAppNumber,
   getDb,
   getDemoPasses,
   getDemoVendors,
   jsonResponse,
+  maskPhone,
   methodNotAllowed,
   normalizePhone,
   optionsResponse,
@@ -11,6 +14,7 @@ import {
   sanitizeIdentifier,
   type DemoPassRow,
   type PagesContext,
+  type PagesEnv,
 } from '../_lib/db';
 import {
   DEFAULT_DISCOUNT_TEXT,
@@ -38,23 +42,28 @@ interface PatchPassPayload {
   action?: string;
 }
 
-function enrichDemoPass(row: DemoPassRow): WalletPassRecord {
+function enrichDemoPass(
+  row: DemoPassRow,
+  env?: PagesEnv | null,
+  maskPii = false
+): WalletPassRecord {
   const vendors = getDemoVendors();
-  const vendor =
-    vendors.find((v) => v.id === row.vendor_id) ?? vendors[0];
+  const vendor = vendors.find((v) => v.id === row.vendor_id) ?? vendors[0];
+  const rawWhatsapp = vendor?.whatsapp_number ?? getAdminWhatsAppNumber(env);
   return {
     ...row,
+    holder_phone: maskPii ? maskPhone(row.holder_phone) : row.holder_phone,
     vendor_name: vendor?.name ?? "Umm Saeed's Liwa Kitchen",
     vendor_arabic_name: vendor?.arabic_name ?? 'مطبخ أم سعيد في ليوا',
     location: vendor?.location ?? "Mezaira'a",
     jar_sku: vendor?.jar_sku ?? 'LIF-B14-DUK',
-    whatsapp_number: vendor?.whatsapp_number ?? '+971569366806',
+    whatsapp_number: maskPii ? maskPhone(rawWhatsapp) : rawWhatsapp,
     discount_text: DEFAULT_DISCOUNT_TEXT,
   };
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, POST, PATCH, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('GET, POST, PATCH, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -62,6 +71,12 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const url = new URL(context.request.url);
     const idParam = url.searchParams.get('id')?.trim() || '';
     const vendorId = url.searchParams.get('vendorId')?.trim() || '';
+    const authenticated = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    const maskPii = !authenticated;
+    const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
     const sql = getDb(context.env);
 
     if (sql) {
@@ -99,23 +114,34 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         `) as Array<Record<string, unknown>>;
       }
 
-      const passes = rows.map((r) => ({
-        ...r,
-        reorder_count: Number(r.reorder_count ?? 0),
-        vendor_name: String(r.vendor_name || "Umm Saeed's Liwa Kitchen"),
-        vendor_arabic_name: String(r.vendor_arabic_name || 'من الظفرة'),
-        location: String(r.location || 'Al Dhafra'),
-        jar_sku: String(r.jar_sku || 'LIF-B14-DUK'),
-        whatsapp_number: String(r.whatsapp_number || '+971569366806'),
-        discount_text: DEFAULT_DISCOUNT_TEXT,
-      }));
-
-      return jsonResponse({
-        ok: true,
-        database: 'neon_live',
-        pass: passes[0] ?? null,
-        passes,
+      const passes = rows.map((r) => {
+        const rawHolder = String(r.holder_phone ?? '');
+        const rawWhatsapp = String(r.whatsapp_number || defaultWhatsapp);
+        return {
+          ...r,
+          holder_phone: maskPii ? maskPhone(rawHolder) : rawHolder,
+          reorder_count: Number(r.reorder_count ?? 0),
+          vendor_name: String(r.vendor_name || "Umm Saeed's Liwa Kitchen"),
+          vendor_arabic_name: String(r.vendor_arabic_name || 'من الظفرة'),
+          location: String(r.location || 'Al Dhafra'),
+          jar_sku: String(r.jar_sku || 'LIF-B14-DUK'),
+          whatsapp_number: maskPii ? maskPhone(rawWhatsapp) : rawWhatsapp,
+          discount_text: DEFAULT_DISCOUNT_TEXT,
+        };
       });
+
+      return jsonResponse(
+        {
+          ok: true,
+          database: 'neon_live',
+          authenticated,
+          pass: passes[0] ?? null,
+          passes,
+        },
+        200,
+        undefined,
+        context.request
+      );
     }
 
     const demoPasses = getDemoPasses();
@@ -128,15 +154,28 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       filtered = demoPasses.filter((p) => p.vendor_id === vendorId);
     }
 
-    const enriched = filtered.map(enrichDemoPass);
-    return jsonResponse({
-      ok: true,
-      database: 'demo_fallback',
-      pass: enriched[0] ?? null,
-      passes: enriched,
-    });
+    const enriched = filtered.map((row) =>
+      enrichDemoPass(row, context.env, maskPii)
+    );
+    return jsonResponse(
+      {
+        ok: true,
+        database: 'demo_fallback',
+        authenticated,
+        pass: enriched[0] ?? null,
+        passes: enriched,
+      },
+      200,
+      undefined,
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Failed to load wallet passes' }, 500);
+    return jsonResponse(
+      { error: 'Failed to load wallet passes' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
@@ -145,8 +184,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const raw = await context.request.text();
     const parsed = parseJsonBody<CreatePassPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse(
+        { error: parsed.error },
+        400,
+        undefined,
+        context.request
+      );
     }
+
+    const authorized = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
 
     const body = parsed.data;
     const vendorId = sanitizeIdentifier(
@@ -177,14 +226,36 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     const sql = getDb(context.env);
     if (sql) {
-      const inserted = await sql`
-        INSERT INTO wallet_passes (id, vendor_id, pass_code, holder_phone, reorder_count, data_source)
-        VALUES (${id}, ${vendorId}, ${passCode}, ${holderPhone}, ${reorderCount}, ${dataSource})
-        ON CONFLICT (pass_code) DO UPDATE SET
-          reorder_count = wallet_passes.reorder_count + 1,
-          holder_phone = COALESCE(NULLIF(EXCLUDED.holder_phone, ''), wallet_passes.holder_phone)
-        RETURNING id, vendor_id, pass_code, holder_phone, reorder_count, data_source, created_at
-      `;
+      let inserted: Array<Record<string, unknown>>;
+      if (authorized) {
+        inserted = (await sql`
+          INSERT INTO wallet_passes (id, vendor_id, pass_code, holder_phone, reorder_count, data_source)
+          VALUES (${id}, ${vendorId}, ${passCode}, ${holderPhone}, ${reorderCount}, ${dataSource})
+          ON CONFLICT (pass_code) DO UPDATE SET
+            reorder_count = wallet_passes.reorder_count + 1,
+            holder_phone = COALESCE(NULLIF(EXCLUDED.holder_phone, ''), wallet_passes.holder_phone)
+          RETURNING id, vendor_id, pass_code, holder_phone, reorder_count, data_source, created_at
+        `) as Array<Record<string, unknown>>;
+      } else {
+        inserted = (await sql`
+          INSERT INTO wallet_passes (id, vendor_id, pass_code, holder_phone, reorder_count, data_source)
+          VALUES (${id}, ${vendorId}, ${passCode}, ${holderPhone}, ${reorderCount}, ${dataSource})
+          ON CONFLICT (pass_code) DO NOTHING
+          RETURNING id, vendor_id, pass_code, holder_phone, reorder_count, data_source, created_at
+        `) as Array<Record<string, unknown>>;
+
+        if (inserted.length === 0) {
+          return jsonResponse(
+            {
+              error:
+                'Pass code already exists. Sign in to update an existing wallet pass.',
+            },
+            409,
+            undefined,
+            context.request
+          );
+        }
+      }
 
       return jsonResponse(
         {
@@ -195,7 +266,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             discount_text: DEFAULT_DISCOUNT_TEXT,
           },
         },
-        201
+        201,
+        undefined,
+        context.request
       );
     }
 
@@ -204,15 +277,28 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       (p) => p.pass_code === passCode || p.id === id
     );
     if (existing) {
+      if (!authorized) {
+        return jsonResponse(
+          {
+            error:
+              'Pass code already exists. Sign in to update an existing wallet pass.',
+          },
+          409,
+          undefined,
+          context.request
+        );
+      }
       existing.reorder_count += 1;
       if (holderPhone) existing.holder_phone = holderPhone;
       return jsonResponse(
         {
           ok: true,
           database: 'demo_fallback',
-          pass: enrichDemoPass(existing),
+          pass: enrichDemoPass(existing, context.env, false),
         },
-        201
+        201,
+        undefined,
+        context.request
       );
     }
 
@@ -231,12 +317,19 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       {
         ok: true,
         database: 'demo_fallback',
-        pass: enrichDemoPass(record),
+        pass: enrichDemoPass(record, context.env, false),
       },
-      201
+      201,
+      undefined,
+      context.request
     );
   } catch {
-    return jsonResponse({ error: 'Failed to issue wallet pass' }, 500);
+    return jsonResponse(
+      { error: 'Failed to issue wallet pass' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
@@ -245,7 +338,12 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     const raw = await context.request.text();
     const parsed = parseJsonBody<PatchPassPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse(
+        { error: parsed.error },
+        400,
+        undefined,
+        context.request
+      );
     }
 
     const body = parsed.data;
@@ -257,9 +355,18 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if (!lookup) {
       return jsonResponse(
         { error: 'Pass id or passCode is required.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
+
+    const authenticated = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
+    const maskPii = !authenticated;
+    const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
 
     const sql = getDb(context.env);
     if (sql) {
@@ -271,7 +378,12 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       `) as Array<Record<string, unknown>>;
 
       if (updated.length === 0) {
-        return jsonResponse({ error: 'Wallet pass not found.' }, 404);
+        return jsonResponse(
+          { error: 'Wallet pass not found.' },
+          404,
+          undefined,
+          context.request
+        );
       }
 
       const passRow = updated[0];
@@ -282,21 +394,29 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
         LIMIT 1
       `) as Array<Record<string, unknown>>;
       const v = vendorRows[0] ?? {};
+      const rawHolder = String(passRow.holder_phone ?? '');
+      const rawWhatsapp = String(v.whatsapp_number || defaultWhatsapp);
 
-      return jsonResponse({
-        ok: true,
-        database: 'neon_live',
-        pass: {
-          ...passRow,
-          reorder_count: Number(passRow.reorder_count ?? 0),
-          vendor_name: String(v.name || "Umm Saeed's Liwa Kitchen"),
-          vendor_arabic_name: String(v.arabic_name || 'من الظفرة'),
-          location: String(v.location || 'Al Dhafra'),
-          jar_sku: String(v.jar_sku || 'LIF-B14-DUK'),
-          whatsapp_number: String(v.whatsapp_number || '+971569366806'),
-          discount_text: DEFAULT_DISCOUNT_TEXT,
+      return jsonResponse(
+        {
+          ok: true,
+          database: 'neon_live',
+          pass: {
+            ...passRow,
+            holder_phone: maskPii ? maskPhone(rawHolder) : rawHolder,
+            reorder_count: Number(passRow.reorder_count ?? 0),
+            vendor_name: String(v.name || "Umm Saeed's Liwa Kitchen"),
+            vendor_arabic_name: String(v.arabic_name || 'من الظفرة'),
+            location: String(v.location || 'Al Dhafra'),
+            jar_sku: String(v.jar_sku || 'LIF-B14-DUK'),
+            whatsapp_number: maskPii ? maskPhone(rawWhatsapp) : rawWhatsapp,
+            discount_text: DEFAULT_DISCOUNT_TEXT,
+          },
         },
-      });
+        200,
+        undefined,
+        context.request
+      );
     }
 
     const demoPasses = getDemoPasses();
@@ -304,20 +424,35 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       (p) => p.id === lookup || p.pass_code === lookup
     );
     if (!target) {
-      return jsonResponse({ error: 'Wallet pass not found.' }, 404);
+      return jsonResponse(
+        { error: 'Wallet pass not found.' },
+        404,
+        undefined,
+        context.request
+      );
     }
 
     target.reorder_count += 1;
-    return jsonResponse({
-      ok: true,
-      database: 'demo_fallback',
-      pass: enrichDemoPass(target),
-    });
+    return jsonResponse(
+      {
+        ok: true,
+        database: 'demo_fallback',
+        pass: enrichDemoPass(target, context.env, maskPii),
+      },
+      200,
+      undefined,
+      context.request
+    );
   } catch {
-    return jsonResponse({ error: 'Failed to redeem wallet pass' }, 500);
+    return jsonResponse(
+      { error: 'Failed to redeem wallet pass' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, POST, PATCH, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('GET, POST, PATCH, OPTIONS', context?.request);
 }

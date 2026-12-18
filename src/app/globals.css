@@ -60,7 +60,6 @@ body {
   overflow-x: clip;
   background-color: transparent;
   color: var(--ink-primary);
-  transition: background-color 180ms ease, color 180ms ease;
 }
 
 /* ==========================================================================
@@ -89,6 +88,24 @@ body {
   }
 }
 
+@keyframes corridorDashFlow {
+  0% {
+    stroke-dashoffset: 32;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hairlineShimmer {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
 .dune-layer {
   will-change: transform;
   transform: translate3d(0, 0, 0);
@@ -108,6 +125,14 @@ body {
 
 .dune-shimmer {
   animation: sandShimmer 22s linear infinite;
+}
+
+.corridor-dash-flow {
+  animation: corridorDashFlow 1.6s linear infinite;
+}
+
+.hairline-shimmer-sweep {
+  animation: hairlineShimmer 0.65s var(--ease-out) forwards;
 }
 
 .tabular-nums {
@@ -135,10 +160,26 @@ body {
     inset 0 1px 0 rgba(224, 164, 68, 0.07);
 }
 
+/* Tactile GPU-composited micro-interaction surface for clickable cards/tiles */
+.heritage-card-interactive {
+  will-change: transform;
+  transition:
+    transform 180ms var(--ease-out),
+    opacity 160ms ease;
+}
+
+.heritage-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent-gold);
+}
+
+.heritage-card-interactive:active {
+  transform: scale(0.98);
+}
+
 /* ==========================================================================
    Unified Emblem-Matched Button System (.mad-btn)
-   Inspired by the Emirati Dallah Wax-Seal Emblem:
-   Liwa Terracotta · Royal Saffron Gold Double-Hairline · Espresso Charcoal · WhatsApp Green
+   GPU-composited tactile micro-interactions (transform, opacity, clip-path)
    ========================================================================== */
 .mad-btn {
   display: inline-flex;
@@ -153,17 +194,19 @@ body {
   cursor: pointer;
   user-select: none;
   text-decoration: none;
+  will-change: transform;
   transition:
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out),
-    transform 120ms var(--ease-out),
+    transform 160ms var(--ease-out),
     opacity 150ms ease;
 }
 
+.mad-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
 .mad-btn:active:not(:disabled):not([aria-disabled='true']) {
-  transform: translateY(0.5px) scale(0.99);
+  transform: scale(0.97);
 }
 
 .mad-btn:disabled,
@@ -197,14 +240,14 @@ body {
   border-color: #E0A444;
   box-shadow:
     inset 0 0 0 1px rgba(250, 248, 245, 0.28),
-    0 3px 10px rgba(140, 45, 25, 0.24);
-  transform: translateY(-0.5px);
+    0 4px 12px rgba(140, 45, 25, 0.24);
+  transform: translateY(-2px);
 }
 
 .dark .mad-btn-primary:hover:not(:disabled) {
   box-shadow:
     inset 0 0 0 1px rgba(250, 248, 245, 0.24),
-    0 3px 12px rgba(224, 164, 68, 0.2);
+    0 4px 14px rgba(224, 164, 68, 0.22);
 }
 
 /* Secondary: Surface fill with refined saffron-gold double-hairline border */
@@ -223,14 +266,14 @@ body {
   color: var(--ink-primary);
   box-shadow:
     inset 0 0 0 1px rgba(200, 138, 46, 0.34),
-    0 2px 6px rgba(28, 25, 23, 0.08);
-  transform: translateY(-0.5px);
+    0 3px 8px rgba(28, 25, 23, 0.08);
+  transform: translateY(-2px);
 }
 
 .dark .mad-btn-secondary:hover:not(:disabled) {
   box-shadow:
     inset 0 0 0 1px rgba(224, 164, 68, 0.36),
-    0 2px 8px rgba(0, 0, 0, 0.3);
+    0 3px 10px rgba(0, 0, 0, 0.3);
 }
 
 /* WhatsApp: Verified WhatsApp green with subtle saffron-gold hairline accent */
@@ -256,8 +299,8 @@ body {
   border-color: var(--accent-gold);
   box-shadow:
     inset 0 0 0 1px rgba(250, 248, 245, 0.26),
-    0 3px 10px rgba(21, 128, 61, 0.28);
-  transform: translateY(-0.5px);
+    0 4px 12px rgba(21, 128, 61, 0.28);
+  transform: translateY(-2px);
 }
 
 .dark .mad-btn-whatsapp {
@@ -300,54 +343,6 @@ body {
   color: var(--accent-gold);
 }
 
-@keyframes sealReveal {
-  0% {
-    opacity: 0;
-    transform: scale(0.88);
-  }
-  55% {
-    opacity: 1;
-    transform: scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes archDraw {
-  from {
-    stroke-dashoffset: 320;
-    opacity: 0.25;
-  }
-  to {
-    stroke-dashoffset: 0;
-    opacity: 1;
-  }
-}
-
-@keyframes ringPulse {
-  from {
-    opacity: 0;
-    transform: scale(0.92);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-@keyframes cinematicRise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes messageSlideIn {
   from {
     opacity: 0;
@@ -359,49 +354,25 @@ body {
   }
 }
 
-@keyframes drawerSlideIn {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.seal-reveal {
-  animation: sealReveal 460ms var(--ease-out) both;
-}
-
-.arch-draw {
-  stroke-dasharray: 320;
-  stroke-dashoffset: 320;
-  animation: archDraw 540ms var(--ease-out) forwards;
-}
-
-.ring-pulse {
-  animation: ringPulse 480ms var(--ease-out) both;
-}
-
-.cinematic-rise {
-  animation: cinematicRise 380ms var(--ease-out) both;
-}
-
 .message-enter {
   animation: messageSlideIn 220ms var(--ease-out) both;
-}
-
-.drawer-enter {
-  animation: drawerSlideIn 240ms var(--ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dune-drift-fast,
   .dune-drift-mid,
   .dune-drift-slow,
-  .dune-shimmer {
+  .dune-shimmer,
+  .corridor-dash-flow,
+  .hairline-shimmer-sweep {
     animation: none !important;
+  }
+
+  .mad-btn:hover:not(:disabled),
+  .mad-btn:active:not(:disabled),
+  .heritage-card-interactive:hover,
+  .heritage-card-interactive:active {
+    transform: none !important;
   }
 
   *,

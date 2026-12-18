@@ -1,8 +1,10 @@
 import {
+  AuthSecretNotConfiguredError,
   buildSessionCookieHeader,
   getDemoUsers,
   getSessionFromRequest,
   hashPassword,
+  isAuthSecretConfigured,
   signSessionToken,
   type SessionUser,
   type UserRole,
@@ -60,16 +62,25 @@ function sanitizeRole(input: unknown, allowAdmin: boolean): UserRole {
   return 'vendor';
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('POST, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('POST, OPTIONS', context?.request);
 }
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   try {
+    if (!isAuthSecretConfigured(context.env)) {
+      return jsonResponse(
+        { error: 'Server auth secret is not configured.' },
+        500,
+        undefined,
+        context.request
+      );
+    }
+
     const raw = await context.request.text();
     const parsed = parseJsonBody<RegisterPayload>(raw);
     if (!parsed.ok) {
-      return jsonResponse({ error: parsed.error }, 400);
+      return jsonResponse({ error: parsed.error }, 400, undefined, context.request);
     }
 
     const body = parsed.data;
@@ -86,7 +97,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
             error:
               'Account registration is invite-only. Ask an administrator for an invite code.',
           },
-          403
+          403,
+          undefined,
+          context.request
         );
       }
       const providedInvite = sanitizeText(
@@ -94,7 +107,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         128
       );
       if (!providedInvite || !timingSafeEqual(providedInvite, configuredInvite)) {
-        return jsonResponse({ error: 'Invalid or missing invite code.' }, 403);
+        return jsonResponse(
+          { error: 'Invalid or missing invite code.' },
+          403,
+          undefined,
+          context.request
+        );
       }
     }
 
@@ -111,14 +129,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (!phone && !email) {
       return jsonResponse(
         { error: 'Please provide a valid phone number or email address.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
 
     if (secret.length < 4 || secret.length > 128) {
       return jsonResponse(
         { error: 'PIN or password must be at least 4 characters.' },
-        400
+        400,
+        undefined,
+        context.request
       );
     }
 
@@ -145,7 +167,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       if (existing.length > 0) {
         return jsonResponse(
           { error: 'An account with this phone number or email already exists.' },
-          409
+          409,
+          undefined,
+          context.request
         );
       }
 
@@ -177,12 +201,13 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       return jsonResponse(
         { ok: true, database: 'neon_live', user },
         201,
-        { 'Set-Cookie': buildSessionCookieHeader(token, context.request) }
+        { 'Set-Cookie': buildSessionCookieHeader(token, context.request) },
+        context.request
       );
     }
 
     // Demo fallback mode when DATABASE_URL is unset
-    const demoUsers = getDemoUsers();
+    const demoUsers = getDemoUsers(context.env);
     const conflict = demoUsers.find(
       (u) =>
         (phone && u.phone === phone) ||
@@ -191,7 +216,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     if (conflict) {
       return jsonResponse(
         { error: 'An account with this phone number or email already exists.' },
-        409
+        409,
+        undefined,
+        context.request
       );
     }
 
@@ -220,13 +247,27 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     return jsonResponse(
       { ok: true, database: 'demo_fallback', user },
       201,
-      { 'Set-Cookie': buildSessionCookieHeader(token, context.request) }
+      { 'Set-Cookie': buildSessionCookieHeader(token, context.request) },
+      context.request
     );
-  } catch {
-    return jsonResponse({ error: 'Unable to register account' }, 500);
+  } catch (err) {
+    if (err instanceof AuthSecretNotConfiguredError) {
+      return jsonResponse(
+        { error: 'Server auth secret is not configured.' },
+        500,
+        undefined,
+        context.request
+      );
+    }
+    return jsonResponse(
+      { error: 'Unable to register account' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('POST, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('POST, OPTIONS', context?.request);
 }

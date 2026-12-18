@@ -1,9 +1,12 @@
+import { isAuthenticatedOrBearer } from '../../_lib/auth';
 import {
-  CORS_HEADERS,
+  getAdminWhatsAppNumber,
+  getCorsHeaders,
   getDb,
   getDemoPasses,
   getDemoVendors,
   jsonResponse,
+  maskPhone,
   methodNotAllowed,
   optionsResponse,
   sanitizeIdentifier,
@@ -24,6 +27,7 @@ async function loadPassRecord(
   pass: WalletPassRecord;
 } | null> {
   const sql = getDb(context.env);
+  const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
 
   if (sql) {
     let rows: Array<Record<string, unknown>> = [];
@@ -63,10 +67,12 @@ async function loadPassRecord(
           data_source: String(r.data_source ?? 'simulated'),
           created_at: String(r.created_at ?? new Date().toISOString()),
           vendor_name: String(r.vendor_name || "Umm Saeed's Liwa Kitchen"),
-          vendor_arabic_name: String(r.vendor_arabic_name || 'مطبخ أم سعيد في ليوا'),
+          vendor_arabic_name: String(
+            r.vendor_arabic_name || 'مطبخ أم سعيد في ليوا'
+          ),
           location: String(r.location || "Mezaira'a"),
           jar_sku: String(r.jar_sku || 'LIF-B14-DUK'),
-          whatsapp_number: String(r.whatsapp_number || '+971569366806'),
+          whatsapp_number: String(r.whatsapp_number || defaultWhatsapp),
           discount_text: DEFAULT_DISCOUNT_TEXT,
         },
       };
@@ -92,14 +98,14 @@ async function loadPassRecord(
       vendor_arabic_name: vendor?.arabic_name ?? 'مطبخ أم سعيد في ليوا',
       location: vendor?.location ?? "Mezaira'a",
       jar_sku: vendor?.jar_sku ?? 'LIF-B14-DUK',
-      whatsapp_number: vendor?.whatsapp_number ?? '+971569366806',
+      whatsapp_number: vendor?.whatsapp_number ?? defaultWhatsapp,
       discount_text: DEFAULT_DISCOUNT_TEXT,
     },
   };
 }
 
-export async function onRequestOptions(): Promise<Response> {
-  return optionsResponse('GET, OPTIONS');
+export async function onRequestOptions(context?: PagesContext): Promise<Response> {
+  return optionsResponse('GET, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -110,30 +116,57 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
     const loaded = await loadPassRecord(idParam, context);
     if (!loaded) {
-      return jsonResponse({ error: 'Wallet pass not found.' }, 404);
+      return jsonResponse(
+        { error: 'Wallet pass not found.' },
+        404,
+        undefined,
+        context.request
+      );
     }
+
+    const authenticated = await isAuthenticatedOrBearer(
+      context.request,
+      context.env
+    );
 
     const { archive, passJson, manifest, signing } =
       await generatePkpassArchive(loaded.pass, context.env);
 
     const serialNumber = loaded.pass.pass_code || loaded.pass.id;
+    const signingNotice = signing.signed
+      ? 'Cryptographically signed Apple Wallet pass.'
+      : 'Unsigned Preview (requires Apple Pass Type ID certificate for iOS Wallet). Use the Mobile Web Pass, 1-Tap QR WhatsApp Reorder, or Save Pass Card PNG for live demos.';
 
     if (format === 'json') {
-      return jsonResponse({
-        ok: true,
-        database: loaded.database,
-        signed: signing.signed,
-        signingConfigured: signing.signed,
-        missingEnvVars: signing.missingEnvVars,
-        pass: {
-          ...loaded.pass,
-          serialNumber,
-          passUrl: buildPassUrl(serialNumber),
+      const safePass = authenticated
+        ? loaded.pass
+        : {
+            ...loaded.pass,
+            holder_phone: maskPhone(loaded.pass.holder_phone),
+            whatsapp_number: maskPhone(loaded.pass.whatsapp_number),
+          };
+      return jsonResponse(
+        {
+          ok: true,
+          database: loaded.database,
+          signed: signing.signed,
+          unsignedPreview: !signing.signed,
+          signingConfigured: signing.signed,
+          signingNotice,
+          missingEnvVars: signing.missingEnvVars,
+          pass: {
+            ...safePass,
+            serialNumber,
+            passUrl: buildPassUrl(serialNumber),
+          },
+          manifest,
+          passJson,
+          archiveSizeBytes: archive.byteLength,
         },
-        manifest,
-        passJson,
-        archiveSizeBytes: archive.byteLength,
-      });
+        200,
+        undefined,
+        context.request
+      );
     }
 
     const bodyBuf = new ArrayBuffer(archive.byteLength);
@@ -142,18 +175,26 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     return new Response(bodyBuf, {
       status: 200,
       headers: {
-        ...CORS_HEADERS,
+        ...getCorsHeaders(context.request, 'GET, OPTIONS'),
         'Content-Type': 'application/vnd.apple.pkpass',
-        'Content-Disposition': `attachment; filename="${serialNumber}.pkpass"`,
+        'Content-Disposition': `attachment; filename="${serialNumber}${
+          signing.signed ? '' : '-unsigned-preview'
+        }.pkpass"`,
         'X-Pass-Signed': signing.signed ? 'true' : 'false',
+        'X-Pass-Mode': signing.signed ? 'signed' : 'unsigned-preview',
         'X-Pass-Serial': serialNumber,
       },
     });
   } catch {
-    return jsonResponse({ error: 'Failed to generate Apple Wallet pass' }, 500);
+    return jsonResponse(
+      { error: 'Failed to generate Apple Wallet pass' },
+      500,
+      undefined,
+      context.request
+    );
   }
 }
 
-export async function onRequest(): Promise<Response> {
-  return methodNotAllowed('GET, OPTIONS');
+export async function onRequest(context?: PagesContext): Promise<Response> {
+  return methodNotAllowed('GET, OPTIONS', context?.request);
 }
