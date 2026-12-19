@@ -1074,7 +1074,7 @@ async function main() {
       assert.ok(patchData.pass.vendor_name);
 
       const getRes = await cfPasses.onRequestGet({
-        request: new Request('https://min-al-dhafra.pages.dev/api/passes?id=MAD-2026-TEST1'),
+        request: new Request('https://min-al-dhafra.pages.dev/api/passes?id=MAD-2026-TEST1&includeTest=1'),
         env: {},
       });
       assert.equal(getRes.status, 200);

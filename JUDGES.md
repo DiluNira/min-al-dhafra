@@ -14,7 +14,7 @@ On the login page press **"Judges & Evaluators — Inspect App (Read-Only)"** to
 | Payment (Apple Pay / PSP) | **Not connected.** Shown as planned. |
 | Apple/Google Wallet pass | **Unsigned preview** `.pkpass` generator only. Signing is not done. |
 | Unit economics (AED 9.15 margin, 6–10 parcels per run) | **Projected**, not measured |
-| Reviewers "Endrum Weave" and "Zehras Collection" | **Real businesses** that reviewed the prototype and gave concept feedback. They did not place real orders. Their entries are labelled test. |
+| Reviewers "Endrum Weave" and "Zehras Collection" | **Real businesses** that reviewed the prototype and gave concept feedback (they did not place real orders). Their `vendors` rows are stored as `data_source = 'real'`, while the test pass `PASS-ZC-001` is stored as `data_source = 'test'` and hidden by default unless `?includeTest=1` is passed. |
 | Users | **No field test with Al Dhafra artisan families has been done.** |
 | Partnerships | **None claimed.** |
 

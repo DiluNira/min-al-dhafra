@@ -9,7 +9,7 @@ Min Al Dhafra is a zero-app QR-to-WhatsApp and Mobile Wallet reorder system for 
 
 ## Changes since Milestone 3
 
-Based on feedback from our two outside reviewers (Endrum Weave and Zehras Collection):
+Based on feedback from our two outside concept reviewers (`Endrum Weave` and `Zehras Collection` — stored as `vendors` with `data_source = 'real'`, while test pass `PASS-ZC-001` is stored as `data_source = 'test'` and hidden by default unless `?includeTest=1` is passed):
 
 - Added an in-stock / out-of-stock toggle for products (they asked for out-of-stock updates).
 - Added "Add Company" and multi-tenant accounts, with vendor ownership checks on edit and delete.
@@ -118,3 +118,7 @@ This repository ships static frontend assets from `out/` alongside edge **Cloudf
 - **Build command:** `npm run build:pages`
 - **Build output directory:** `out`
 - **Live URL:** `https://min-al-dhafra.pages.dev`
+
+## License
+
+License: MIT (see [LICENSE](LICENSE))

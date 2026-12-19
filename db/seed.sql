@@ -9,7 +9,7 @@ VALUES
   ('abu-hamdan', 'Al Dhafra Desert Apiary', 'منحل صحراء الظفرة', 'Sidr Honey & Ghee', 'Liwa Oasis', '+971500000000', 'LIF-A19-HNY', 'MAD-2026-0116', 'simulated')
 ON CONFLICT (id) DO NOTHING;
 
--- 2. Default Admin Account (email: admin@minaldhafra.ae | phone: +971500000000 placeholder, override via ADMIN_WHATSAPP_NUMBER | PIN: 4040)
+-- 2. Default Admin Account (LOCAL DEV SEEDING ONLY — rotate password_hash & phone immediately in production; email: admin@minaldhafra.ae | phone: +971500000000 placeholder, override via ADMIN_WHATSAPP_NUMBER | PIN: 4040)
 INSERT INTO users (id, name, phone, email, password_hash, role, vendor_id)
 VALUES
   (

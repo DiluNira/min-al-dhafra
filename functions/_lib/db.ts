@@ -108,13 +108,18 @@ export function maskCustomerName(input: unknown): string {
   if (typeof input !== 'string') return 'Verified Buyer';
   const clean = input.trim();
   if (!clean) return 'Verified Buyer';
-  const parts = clean.split(/\s+/).filter(Boolean);
+  const parts = clean
+    .split(/\s+/)
+    .map((p) => p.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .filter(Boolean);
+  if (parts.length === 0) return 'Verified Buyer';
   if (parts.length === 1) {
-    return 'Verified Buyer';
+    return parts[0];
   }
   const first = parts[0];
-  const lastInitial = parts[parts.length - 1][0]?.toUpperCase() || '';
-  return lastInitial ? `${first} ${lastInitial}.` : 'Verified Buyer';
+  const last = parts[parts.length - 1];
+  const lastInitial = last[0]?.toUpperCase() || '';
+  return lastInitial ? `${first} ${lastInitial}.` : first;
 }
 
 /**

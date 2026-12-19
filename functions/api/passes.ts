@@ -70,6 +70,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const url = new URL(context.request.url);
     const idParam = url.searchParams.get('id')?.trim() || '';
     const vendorId = url.searchParams.get('vendorId')?.trim() || '';
+    const includeTest =
+      url.searchParams.get('includeTest') === '1' ||
+      url.searchParams.get('includeTest') === 'true';
     const authenticated = await isAuthenticatedOrBearer(
       context.request,
       context.env
@@ -89,7 +92,8 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             v.name AS vendor_name, v.arabic_name AS vendor_arabic_name, v.location, v.jar_sku, v.whatsapp_number
           FROM wallet_passes wp
           LEFT JOIN vendors v ON v.id = wp.vendor_id
-          WHERE wp.id = ${idParam} OR wp.pass_code = ${idParam}
+          WHERE (wp.id = ${idParam} OR wp.pass_code = ${idParam})
+            AND (${includeTest} OR wp.data_source != 'test')
           LIMIT 1
         `) as Array<Record<string, unknown>>;
       } else if (vendorId) {
@@ -100,6 +104,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
           FROM wallet_passes wp
           LEFT JOIN vendors v ON v.id = wp.vendor_id
           WHERE wp.vendor_id = ${vendorId}
+            AND (${includeTest} OR wp.data_source != 'test')
           ORDER BY wp.created_at DESC
           LIMIT 100
         `) as Array<Record<string, unknown>>;
@@ -110,6 +115,7 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
             v.name AS vendor_name, v.arabic_name AS vendor_arabic_name, v.location, v.jar_sku, v.whatsapp_number
           FROM wallet_passes wp
           LEFT JOIN vendors v ON v.id = wp.vendor_id
+          WHERE (${includeTest} OR wp.data_source != 'test')
           ORDER BY wp.created_at DESC
           LIMIT 100
         `) as Array<Record<string, unknown>>;
@@ -146,13 +152,15 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     }
 
     const demoPasses = getDemoPasses();
-    let filtered = demoPasses;
+    let filtered = includeTest
+      ? demoPasses
+      : demoPasses.filter((p) => p.data_source !== 'test');
     if (idParam) {
-      filtered = demoPasses.filter(
+      filtered = filtered.filter(
         (p) => p.id === idParam || p.pass_code === idParam
       );
     } else if (vendorId) {
-      filtered = demoPasses.filter((p) => p.vendor_id === vendorId);
+      filtered = filtered.filter((p) => p.vendor_id === vendorId);
     }
 
     const enriched = filtered.map((row) =>
