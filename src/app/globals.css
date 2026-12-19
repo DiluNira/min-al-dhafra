@@ -449,3 +449,9 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+:root {
+  --font-editorial: "Playfair Display", Georgia, serif;
+  --font-arabic: "Amiri", Georgia, serif;
+  --font-mono-tech: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-inter: "Inter", system-ui, sans-serif;
+}
