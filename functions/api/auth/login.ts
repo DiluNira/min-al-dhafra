@@ -10,12 +10,18 @@ import {
   type UserRole,
 } from '../../_lib/auth';
 import {
+  checkSlidingWindowLimit,
+  clearSlidingWindowLimit,
   getDb,
+  getRequestClientIp,
+  hashRateLimitKey,
   jsonResponse,
   methodNotAllowed,
   normalizePhone,
   optionsResponse,
   parseJsonBody,
+  recordSlidingWindowAttempt,
+  withRlsSql,
   type PagesContext,
 } from '../../_lib/db';
 
@@ -32,6 +38,8 @@ interface FailureRecord {
 }
 
 const MAX_FREE_FAILURES = 3;
+const DB_MAX_FAILED_LOGINS = 10;
+const DB_WINDOW_MINUTES = 15;
 const BASE_BACKOFF_MS = 5_000;
 const MAX_BACKOFF_MS = 300_000;
 
@@ -48,14 +56,6 @@ function getFailureMap(): Map<string, FailureRecord> {
 
 export function resetLoginBackoff(): void {
   globalLoginGuard.__madLoginFailures = new Map<string, FailureRecord>();
-}
-
-function getClientKey(request: Request, identifier: string): string {
-  const ip =
-    request.headers.get('cf-connecting-ip')?.trim() ||
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    'unknown';
-  return `${ip}:${identifier}`;
 }
 
 function checkBackoff(key: string): number {
@@ -128,7 +128,32 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
-    const backoffKey = getClientKey(context.request, phone || email);
+    const ip = getRequestClientIp(context.request);
+    const backoffKey = `${ip}:${phone || email}`;
+    const dbBucketKey = await hashRateLimitKey(`mad:login:${backoffKey}`);
+    const sql = getDb(context.env);
+
+    // 1. DB-backed sliding-window failed-login limit (max 10 / 15 min)
+    const dbLimit = await checkSlidingWindowLimit(
+      sql,
+      dbBucketKey,
+      DB_MAX_FAILED_LOGINS,
+      DB_WINDOW_MINUTES,
+      false
+    );
+    if (!dbLimit.allowed) {
+      return jsonResponse(
+        {
+          error:
+            'Too many failed sign-in attempts. Please wait 15 minutes before trying again.',
+        },
+        429,
+        { 'Retry-After': String(dbLimit.retryAfterSec) },
+        context.request
+      );
+    }
+
+    // 2. Fast in-memory exponential backoff
     const retryAfterSec = checkBackoff(backoffKey);
     if (retryAfterSec > 0) {
       return jsonResponse(
@@ -141,18 +166,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
-    const sql = getDb(context.env);
-
     if (sql) {
-      const rows = await sql`
-        SELECT id, name, phone, email, password_hash, role, vendor_id
-        FROM users
-        WHERE (${phone || null}::text IS NOT NULL AND phone = ${phone || null})
-           OR (${email || null}::text IS NOT NULL AND LOWER(email) = ${email || null})
-        LIMIT 1
-      `;
+      const [rows] = await withRlsSql(sql, { authLookup: true }, (txn) => [
+        txn`
+          SELECT id, name, phone, email, password_hash, role, vendor_id
+          FROM users
+          WHERE (${phone || null}::text IS NOT NULL AND phone = ${phone || null})
+             OR (${email || null}::text IS NOT NULL AND LOWER(email) = ${email || null})
+          LIMIT 1
+        `,
+      ]);
 
-      const row = rows[0] as
+      const row = rows[0] as unknown as
         | {
             id: string;
             name: string;
@@ -165,6 +190,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         | undefined;
 
       if (!row || !(await verifyPassword(secret, row.password_hash))) {
+        await recordSlidingWindowAttempt(sql, dbBucketKey, DB_WINDOW_MINUTES);
         const lockSec = recordFailure(backoffKey);
         if (lockSec > 0) {
           return jsonResponse(
@@ -185,6 +211,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       }
 
       clearFailures(backoffKey);
+      await clearSlidingWindowLimit(sql, dbBucketKey);
       const user: SessionUser = {
         id: row.id,
         name: row.name,
@@ -217,6 +244,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         (matched.id === 'usr-admin-dhafra' &&
           (await verifyPassword(secret, DEFAULT_ADMIN_PASSWORD_HASH))));
     if (!matched || !demoValid) {
+      await recordSlidingWindowAttempt(sql, dbBucketKey, DB_WINDOW_MINUTES);
       const lockSec = recordFailure(backoffKey);
       if (lockSec > 0) {
         return jsonResponse(
@@ -237,6 +265,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     clearFailures(backoffKey);
+    await clearSlidingWindowLimit(sql, dbBucketKey);
     const user: SessionUser = {
       id: matched.id,
       name: matched.name,

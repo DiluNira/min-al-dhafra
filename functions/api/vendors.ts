@@ -1,4 +1,4 @@
-import { getSessionFromRequest, hasValidBearerAuth, type SessionUser } from '../_lib/auth';
+import { getSessionFromRequest, hasValidBearerAuth, type SessionUser, resolveRlsContextFromRequest } from '../_lib/auth';
 import {
   getAdminWhatsAppNumber,
   getDb,
@@ -13,8 +13,7 @@ import {
   sanitizeIdentifier,
   sanitizeText,
   type DemoVendorRow,
-  type PagesContext,
-} from '../_lib/db';
+  type PagesContext, createRlsTaggedClient } from '../_lib/db';
 
 interface CreateVendorPayload {
   id?: string;
@@ -66,7 +65,9 @@ export async function onRequestOptions(context?: PagesContext): Promise<Response
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
   try {
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     const url = new URL(context.request.url);
     const dataSource = url.searchParams.get('dataSource');
     const includeTestParam = url.searchParams.get('includeTest')?.trim() || '';
@@ -257,7 +258,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
     const ownerUserId = session?.id ?? null;
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       let inserted: unknown[];
       try {
@@ -381,7 +384,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       );
     }
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       let existingRows: Array<{ id: string; owner_user_id?: string | null }>;
       try {
@@ -488,7 +493,9 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
       );
     }
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       let existingRows: Array<{ id: string; owner_user_id?: string | null }>;
       try {

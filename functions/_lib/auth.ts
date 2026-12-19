@@ -1,6 +1,6 @@
-import { getAdminWhatsAppNumber, type PagesEnv } from './db';
+import { getAdminWhatsAppNumber, type PagesEnv, type RlsSessionContext } from './db';
 
-export type UserRole = 'admin' | 'vendor' | 'runner';
+export type UserRole = 'admin' | 'vendor' | 'buyer' | 'runner';
 
 export interface SessionUser {
   id: string;
@@ -362,6 +362,25 @@ export async function isAdminOrBearer(
   if (hasValidBearerAuth(request, env)) return true;
   const session = await getSessionFromRequest(request, env);
   return session !== null && session.role === 'admin';
+}
+
+
+export async function resolveRlsContextFromRequest(
+  request: Request,
+  env?: PagesEnv | null
+): Promise<RlsSessionContext> {
+  if (hasValidBearerAuth(request, env)) {
+    return { userId: 'bearer-admin', role: 'admin', vendorId: null };
+  }
+  const session = await getSessionFromRequest(request, env);
+  if (session) {
+    return {
+      userId: session.id,
+      role: session.role,
+      vendorId: session.vendorId,
+    };
+  }
+  return { userId: null, role: 'public', vendorId: null };
 }
 
 export function buildSessionCookieHeader(

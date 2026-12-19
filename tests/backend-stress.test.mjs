@@ -915,7 +915,7 @@ async function main() {
       assert.equal(regRes.status, 201);
       const regData = await regRes.json();
       assert.equal(regData.ok, true);
-      assert.equal(regData.user.role, 'runner');
+      assert.equal(regData.user.role, 'vendor');
       assert.ok((regRes.headers.get('set-cookie') || '').includes('mad_session='));
 
       const dupRes = await cfAuthRegister.onRequestPost({
@@ -1109,18 +1109,18 @@ async function main() {
         }),
         env: { AUTH_SECRET: 'super-secret-edge-key-2026' },
       });
-      assert.equal(unauthRes.status, 401);
+      assert.equal(unauthRes.status, 403);
 
       const bearerRes = await cfAdminInitDb.onRequestPost({
         request: new Request('https://min-al-dhafra.pages.dev/api/admin/init-db', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Bearer super-secret-edge-key-2026',
+            'X-Setup-Token': 'super-setup-token-edge-key-2026',
           },
           body: JSON.stringify({}),
         }),
-        env: { AUTH_SECRET: 'super-secret-edge-key-2026' },
+        env: { AUTH_SECRET: 'super-secret-edge-key-2026', ADMIN_SETUP_TOKEN: 'super-setup-token-edge-key-2026' },
       });
       assert.equal(bearerRes.status, 200);
       const bearerData = await bearerRes.json();

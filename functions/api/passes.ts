@@ -1,4 +1,4 @@
-import { isAuthenticatedOrBearer } from '../_lib/auth';
+import { isAuthenticatedOrBearer, resolveRlsContextFromRequest } from '../_lib/auth';
 import {
   getAdminWhatsAppNumber,
   getDb,
@@ -14,8 +14,7 @@ import {
   sanitizeIdentifier,
   type DemoPassRow,
   type PagesContext,
-  type PagesEnv,
-} from '../_lib/db';
+  type PagesEnv, createRlsTaggedClient } from '../_lib/db';
 import {
   DEFAULT_DISCOUNT_TEXT,
   type WalletPassRecord,
@@ -77,7 +76,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     );
     const maskPii = !authenticated;
     const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
 
     if (sql) {
       let rows: Array<Record<string, unknown>>;
@@ -224,7 +225,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       'real'
     );
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       let inserted: Array<Record<string, unknown>>;
       if (authorized) {
@@ -368,7 +371,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     const maskPii = !authenticated;
     const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       const updated = (await sql`
         UPDATE wallet_passes

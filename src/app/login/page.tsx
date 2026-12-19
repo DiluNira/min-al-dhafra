@@ -6,6 +6,7 @@ import Link from 'next/link';
 import {
   ArrowRight,
   CheckCircle2,
+  Database,
   KeyRound,
   LogOut,
   Mail,
@@ -15,15 +16,20 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
+import { TurnstileWidget } from '@/components/TurnstileWidget';
 import { useVendorStore } from '@/context/VendorStoreContext';
 
 type AuthMode = 'login' | 'register';
 type CredentialMode = 'phone' | 'email';
 
+const TURNSTILE_SITE_KEY = (
+  process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? ''
+).trim();
+const IS_DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === 'true';
+
 export default function LoginPage() {
   const router = useRouter();
-  const { currentUser, databaseMode, vendors, refreshAuth, logout } =
-    useVendorStore();
+  const { currentUser, databaseMode, refreshAuth, logout } = useVendorStore();
 
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone');
@@ -33,10 +39,12 @@ export default function LoginPage() {
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'vendor' | 'runner'>('vendor');
-  const [vendorId, setVendorId] = useState(vendors[0]?.id ?? 'umm-saeed');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [role, setRole] = useState<'vendor' | 'buyer'>('vendor');
 
-  // Human verification & legal consent state
+  // Cloudflare Turnstile + replay-proof fallback challenge & legal consent state
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [challengePrompt, setChallengePrompt] = useState<string>('');
   const [challengeToken, setChallengeToken] = useState<string>('');
   const [challengeAnswer, setChallengeAnswer] = useState<string>('');
@@ -49,6 +57,7 @@ export default function LoginPage() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const loadHumanChallenge = useCallback(async () => {
+    if (TURNSTILE_SITE_KEY) return;
     setLoadingChallenge(true);
     setChallengeAnswer('');
     try {
@@ -74,7 +83,7 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (authMode === 'register' && !challengeToken) {
+    if (authMode === 'register' && !TURNSTILE_SITE_KEY && !challengeToken) {
       void loadHumanChallenge();
     }
   }, [authMode, challengeToken, loadHumanChallenge]);
@@ -85,13 +94,30 @@ export default function LoginPage() {
     setSuccessMsg(null);
 
     if (authMode === 'register') {
+      if (credentialMode === 'email') {
+        if (password.trim().length < 8) {
+          setErrorMsg('Password must be at least 8 characters.');
+          return;
+        }
+        if (password !== confirmPassword) {
+          setErrorMsg('Passwords do not match. Please re-enter to confirm.');
+          return;
+        }
+      }
       if (!acceptedPrivacy) {
         setErrorMsg(
           'Please review and accept the Privacy Policy before creating an account.'
         );
         return;
       }
-      if (!challengeToken || !challengeAnswer.trim()) {
+      if (TURNSTILE_SITE_KEY) {
+        if (!turnstileToken) {
+          setErrorMsg(
+            'Please complete the Cloudflare Turnstile check to confirm you are a real person.'
+          );
+          return;
+        }
+      } else if (!challengeToken || !challengeAnswer.trim()) {
         setErrorMsg(
           'Please solve the human verification question to confirm you are a real person.'
         );
@@ -105,17 +131,20 @@ export default function LoginPage() {
       const endpoint =
         authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
 
-      const payload: Record<string, string | boolean> =
+      const payload: Record<string, string | boolean | undefined> =
         credentialMode === 'phone'
           ? { phone: phone.trim(), pin: pin.trim() }
           : { email: email.trim(), password: password.trim() };
 
       if (authMode === 'register') {
-        payload.name = name.trim() || 'Al Dhafra Artisan';
+        payload.name = name.trim() || 'Al Dhafra Member';
         payload.role = role;
-        payload.vendorId = vendorId;
-        payload.challengeToken = challengeToken;
-        payload.challengeAnswer = challengeAnswer.trim();
+        if (TURNSTILE_SITE_KEY) {
+          payload.turnstileToken = turnstileToken;
+        } else {
+          payload.challengeToken = challengeToken;
+          payload.challengeAnswer = challengeAnswer.trim();
+        }
         payload.acceptedPrivacy = acceptedPrivacy;
         payload.website = honeypot;
       }
@@ -138,7 +167,12 @@ export default function LoginPage() {
           data.error || 'Could not complete sign in. Please check your details.'
         );
         if (authMode === 'register') {
-          void loadHumanChallenge();
+          if (TURNSTILE_SITE_KEY) {
+            setTurnstileToken('');
+            setTurnstileResetSignal((n) => n + 1);
+          } else {
+            void loadHumanChallenge();
+          }
         }
         setSubmitting(false);
         return;
@@ -150,6 +184,9 @@ export default function LoginPage() {
           ? `Welcome, ${data.user?.name ?? 'Partner'}! Your account is ready.`
           : `Signed in as ${data.user?.name ?? 'Al Dhafra Partner'}.`
       );
+      setPassword('');
+      setConfirmPassword('');
+      setPin('');
       setSubmitting(false);
       window.setTimeout(() => {
         router.push('/');
@@ -166,6 +203,11 @@ export default function LoginPage() {
     setSuccessMsg('You have been signed out.');
     setSubmitting(false);
   }
+
+  // Strictly gate demo quick-fill: ONLY when explicitly enabled via NEXT_PUBLIC_DEMO_MODE=true,
+  // NEVER on live neon_live, NEVER on the Register tab, and NEVER expose Super Admin credentials.
+  const showDemoQuickFill =
+    IS_DEMO_MODE && databaseMode !== 'neon_live' && authMode === 'login';
 
   return (
     <div className="mx-auto max-w-md space-y-6 py-2">
@@ -186,14 +228,6 @@ export default function LoginPage() {
         >
           بوابة الأسر المنتجة ومندوبي الظفرة
         </p>
-        <div className="mt-3 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium heritage-pill-badge">
-          <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.8} />
-          <span>
-            {databaseMode === 'neon_live'
-              ? 'Neon Postgres · Live Session'
-              : 'Edge Auth · Ready for Neon'}
-          </span>
-        </div>
       </div>
 
       {/* Already Signed In Card */}
@@ -210,9 +244,20 @@ export default function LoginPage() {
               <p className="text-sm text-[var(--ink-secondary)]">
                 {currentUser.phone || currentUser.email}
               </p>
-              <span className="mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide heritage-pill-badge">
-                {currentUser.role}
-              </span>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide heritage-pill-badge">
+                  {currentUser.role}
+                </span>
+                {currentUser.role === 'admin' && (
+                  <Link
+                    href="/setup"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 py-0.5 text-xs font-semibold text-[#8C2D19] hover:underline dark:text-[#E0A444]"
+                  >
+                    <Database className="h-3 w-3" />
+                    <span>Admin DB Setup</span>
+                  </Link>
+                )}
+              </div>
             </div>
           </div>
 
@@ -296,56 +341,53 @@ export default function LoginPage() {
             </button>
           </div>
 
-          {/* Quick Multi-Tenant Demo Account Switcher */}
-          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
-            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              Demo Accounts (1-Tap Fill · Multi-Tenant)
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                {
-                  label: 'Super Admin',
-                  sub: 'All companies',
-                  email: 'admin@minaldhafra.ae',
-                },
-                {
-                  label: 'Umm Saeed',
-                  sub: 'Liwa Kitchen',
-                  email: 'ummsaeed@minaldhafra.ae',
-                },
-                {
-                  label: 'Um Rashid',
-                  sub: 'Sadu Loom',
-                  email: 'umrashid@minaldhafra.ae',
-                },
-                {
-                  label: 'Desert Apiary',
-                  sub: 'Sidr Honey',
-                  email: 'apiary@minaldhafra.ae',
-                },
-              ].map((acct) => (
-                <button
-                  key={acct.email}
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setCredentialMode('email');
-                    setEmail(acct.email);
-                    setPassword('Dhafra2026!');
-                    setErrorMsg(null);
-                  }}
-                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:border-[#C88A2E]"
-                >
-                  <span className="block text-xs font-semibold text-[var(--ink-primary)]">
-                    {acct.label}
-                  </span>
-                  <span className="block text-[10px] text-[var(--ink-muted)]">
-                    {acct.sub}
-                  </span>
-                </button>
-              ))}
+          {/* Non-admin Demo Quick-Fill: strictly gated behind NEXT_PUBLIC_DEMO_MODE=true & non-live DB & Sign In tab */}
+          {showDemoQuickFill && (
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                Demo Family Accounts (Local Preview)
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {[
+                  {
+                    label: 'Umm Saeed',
+                    sub: 'Liwa Kitchen',
+                    email: 'ummsaeed@minaldhafra.ae',
+                  },
+                  {
+                    label: 'Um Rashid',
+                    sub: 'Sadu Loom',
+                    email: 'umrashid@minaldhafra.ae',
+                  },
+                  {
+                    label: 'Desert Apiary',
+                    sub: 'Sidr Honey',
+                    email: 'apiary@minaldhafra.ae',
+                  },
+                ].map((acct) => (
+                  <button
+                    key={acct.email}
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setCredentialMode('email');
+                      setEmail(acct.email);
+                      setPassword('Dhafra2026!');
+                      setErrorMsg(null);
+                    }}
+                    className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:border-[#C88A2E]"
+                  >
+                    <span className="block text-xs font-semibold text-[var(--ink-primary)]">
+                      {acct.label}
+                    </span>
+                    <span className="block text-[10px] text-[var(--ink-muted)]">
+                      {acct.sub}
+                    </span>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Invisible anti-bot honeypot field */}
@@ -412,16 +454,19 @@ export default function LoginPage() {
                     htmlFor="auth-pin"
                     className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
                   >
-                    PIN
+                    PIN (4–6 digits)
                   </label>
                   <input
                     id="auth-pin"
                     type="password"
                     inputMode="numeric"
-                    maxLength={8}
+                    pattern="\d{4,6}"
+                    maxLength={6}
                     required
                     value={pin}
-                    onChange={(e) => setPin(e.target.value)}
+                    onChange={(e) =>
+                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
                     placeholder="••••"
                     className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 font-mono text-xl tracking-[0.35em] text-[var(--ink-primary)] placeholder:tracking-normal placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
                   />
@@ -443,7 +488,7 @@ export default function LoginPage() {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@minaldhafra.ae"
+                    placeholder="name@example.com"
                     className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
                   />
                 </div>
@@ -453,11 +498,14 @@ export default function LoginPage() {
                     htmlFor="auth-password"
                     className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
                   >
-                    Password
+                    {authMode === 'register'
+                      ? 'Password (min 8 characters)'
+                      : 'Password'}
                   </label>
                   <input
                     id="auth-password"
                     type="password"
+                    minLength={authMode === 'register' ? 8 : 4}
                     autoComplete={
                       authMode === 'register'
                         ? 'new-password'
@@ -466,101 +514,117 @@ export default function LoginPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
+                    placeholder={
+                      authMode === 'register'
+                        ? 'At least 8 characters'
+                        : 'Enter your password'
+                    }
                     className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
                   />
                 </div>
+
+                {authMode === 'register' && (
+                  <div>
+                    <label
+                      htmlFor="auth-confirm-password"
+                      className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
+                    >
+                      Confirm Password
+                    </label>
+                    <input
+                      id="auth-confirm-password"
+                      type="password"
+                      minLength={8}
+                      autoComplete="new-password"
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Re-enter your password"
+                      className="min-h-[54px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
+                    />
+                  </div>
+                )}
               </>
             )}
 
             {authMode === 'register' && (
               <>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div>
-                    <label
-                      htmlFor="auth-role"
-                      className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
-                    >
-                      Role
-                    </label>
-                    <select
-                      id="auth-role"
-                      value={role}
-                      onChange={(e) =>
-                        setRole(e.target.value as 'vendor' | 'runner')
-                      }
-                      className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
-                    >
-                      <option value="vendor">Family Artisan</option>
-                      <option value="runner">Youth Runner</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="auth-vendor"
-                      className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
-                    >
-                      Family Shop
-                    </label>
-                    <select
-                      id="auth-vendor"
-                      value={vendorId}
-                      onChange={(e) => setVendorId(e.target.value)}
-                      className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
-                    >
-                      {vendors.map((v) => (
-                        <option key={v.id} value={v.id}>
-                          {v.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label
+                    htmlFor="auth-role"
+                    className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
+                  >
+                    Account Type
+                  </label>
+                  <select
+                    id="auth-role"
+                    value={role}
+                    onChange={(e) =>
+                      setRole(e.target.value as 'vendor' | 'buyer')
+                    }
+                    className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+                  >
+                    <option value="vendor">Family Artisan (Create my own shop)</option>
+                    <option value="buyer">Buyer / Festival Guest</option>
+                  </select>
                 </div>
 
-                {/* Human Verification (Anti-Bot) Challenge */}
+                {/* Anti-Bot Verification: Cloudflare Turnstile primary, hardened replay-proof check fallback */}
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
                       <ShieldCheck className="h-4 w-4 text-[#15803D] dark:text-[#4ADE80]" />
                       <span>Human Verification</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void loadHumanChallenge()}
-                      disabled={loadingChallenge}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#8C2D19] hover:underline dark:text-[#E0A444]"
-                    >
-                      <RefreshCw
-                        className={`h-3 w-3 ${loadingChallenge ? 'animate-spin' : ''}`}
-                      />
-                      <span>New question</span>
-                    </button>
+                    {!TURNSTILE_SITE_KEY && (
+                      <button
+                        type="button"
+                        onClick={() => void loadHumanChallenge()}
+                        disabled={loadingChallenge}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#8C2D19] hover:underline dark:text-[#E0A444]"
+                      >
+                        <RefreshCw
+                          className={`h-3 w-3 ${loadingChallenge ? 'animate-spin' : ''}`}
+                        />
+                        <span>New question</span>
+                      </button>
+                    )}
                   </div>
-                  <div className="flex items-center gap-3">
-                    <label
-                      htmlFor="mad-human-answer"
-                      className="font-mono text-sm font-semibold text-[var(--ink-primary)] shrink-0"
-                    >
-                      {loadingChallenge
-                        ? 'Loading check…'
-                        : challengePrompt || 'Tap "New question"'}
-                    </label>
-                    <input
-                      id="mad-human-answer"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      required
-                      autoComplete="off"
-                      value={challengeAnswer}
-                      onChange={(e) =>
-                        setChallengeAnswer(e.target.value.replace(/[^\d-]/g, ''))
-                      }
-                      placeholder="Answer"
-                      className="min-h-[44px] w-24 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-base font-semibold text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+
+                  {TURNSTILE_SITE_KEY ? (
+                    <TurnstileWidget
+                      siteKey={TURNSTILE_SITE_KEY}
+                      onToken={setTurnstileToken}
+                      resetSignal={turnstileResetSignal}
                     />
-                  </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <label
+                        htmlFor="mad-human-answer"
+                        className="font-mono text-sm font-semibold text-[var(--ink-primary)] shrink-0"
+                      >
+                        {loadingChallenge
+                          ? 'Loading check…'
+                          : challengePrompt || 'Tap "New question"'}
+                      </label>
+                      <input
+                        id="mad-human-answer"
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        required
+                        autoComplete="off"
+                        value={challengeAnswer}
+                        onChange={(e) =>
+                          setChallengeAnswer(
+                            e.target.value.replace(/[^\d-]/g, '')
+                          )
+                        }
+                        placeholder="Answer"
+                        className="min-h-[44px] w-24 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-base font-semibold text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Mandatory Privacy Policy Consent Checkbox */}
@@ -622,19 +686,12 @@ export default function LoginPage() {
         </section>
       )}
 
-      <div className="flex items-center justify-center gap-4 text-xs font-medium text-[var(--ink-muted)]">
+      <div className="flex items-center justify-center text-xs font-medium text-[var(--ink-muted)]">
         <Link
           href="/privacy"
           className="underline-offset-4 transition-colors hover:text-[var(--ink-primary)] hover:underline"
         >
           Privacy Policy
-        </Link>
-        <span aria-hidden="true">·</span>
-        <Link
-          href="/setup"
-          className="underline-offset-4 transition-colors hover:text-[var(--ink-primary)] hover:underline"
-        >
-          Team Database Setup
         </Link>
       </div>
     </div>

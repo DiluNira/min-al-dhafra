@@ -1,4 +1,4 @@
-import { isAuthenticatedOrBearer } from '../_lib/auth';
+import { isAuthenticatedOrBearer, resolveRlsContextFromRequest } from '../_lib/auth';
 import {
   calculateSplit,
   dbStatusToUiStage,
@@ -17,8 +17,7 @@ import {
   uiStageToDbStatus,
   type DbOrderStatus,
   type DemoOrderRow,
-  type PagesContext,
-} from '../_lib/db';
+  type PagesContext, createRlsTaggedClient } from '../_lib/db';
 
 interface CreateOrderPayload {
   id?: string;
@@ -98,7 +97,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       context.env
     );
     const maskPii = !authenticated;
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
 
     if (sql) {
       let rows: DemoOrderRow[];
@@ -296,7 +297,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       'real'
     );
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       let inserted: DemoOrderRow[];
       if (authorized) {
@@ -476,7 +479,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       );
     }
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       const updated = (await sql`
         UPDATE orders
@@ -572,7 +577,9 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
       );
     }
 
-    const sql = getDb(context.env);
+    const rawSql = getDb(context.env);
+    const rlsCtx = await resolveRlsContextFromRequest(context.request, context.env);
+    const sql = rawSql ? createRlsTaggedClient(rawSql, rlsCtx) : null;
     if (sql) {
       const deleted = (await sql`
         DELETE FROM orders

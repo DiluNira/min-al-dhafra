@@ -119,7 +119,7 @@ export default function SetupPage() {
         'Content-Type': 'application/json',
       };
       if (adminSecret.trim()) {
-        headers.Authorization = `Bearer ${adminSecret.trim()}`;
+        headers['X-Setup-Token'] = adminSecret.trim();
       }
 
       const res = await fetch('/api/admin/init-db', {
@@ -261,7 +261,7 @@ export default function SetupPage() {
                 className="flex items-center gap-1.5 text-sm font-medium text-[var(--ink-secondary)]"
               >
                 <KeyRound className="h-4 w-4" strokeWidth={1.75} />
-                <span>Admin Bearer Secret</span>
+                <span>ADMIN_SETUP_TOKEN</span>
               </label>
               <span className="text-xs text-[var(--ink-muted)]">
                 {isAdminSession
@@ -279,7 +279,7 @@ export default function SetupPage() {
               placeholder={
                 isAdminSession
                   ? 'Signed in as Admin'
-                  : 'Enter AUTH_SECRET token'
+                  : 'Enter ADMIN_SETUP_TOKEN'
               }
               className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-4 font-mono text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
             />

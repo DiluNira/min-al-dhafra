@@ -10,7 +10,10 @@ import {
   type UserRole,
 } from '../../_lib/auth';
 import {
+  checkSlidingWindowLimit,
   getDb,
+  getRequestClientIp,
+  hashRateLimitKey,
   jsonResponse,
   methodNotAllowed,
   normalizePhone,
@@ -18,9 +21,14 @@ import {
   parseJsonBody,
   sanitizeIdentifier,
   sanitizeText,
+  withRlsSql,
   type PagesContext,
 } from '../../_lib/db';
-import { verifyHumanChallenge } from './challenge';
+import {
+  consumeChallengeNonce,
+  verifyHumanChallenge,
+  verifyTurnstileToken,
+} from './challenge';
 
 interface RegisterPayload {
   name?: string;
@@ -33,11 +41,15 @@ interface RegisterPayload {
   vendor_id?: string;
   inviteCode?: string;
   invite_code?: string;
+  turnstileToken?: string;
   challengeToken?: string;
   challengeAnswer?: string | number;
   acceptedPrivacy?: boolean;
   website?: string;
 }
+
+const REGISTER_MAX_ATTEMPTS = 5;
+const REGISTER_WINDOW_MINUTES = 15;
 
 function normalizeEmail(input: unknown): string {
   if (typeof input !== 'string') return '';
@@ -61,7 +73,11 @@ function sanitizeRole(input: unknown, allowAdmin: boolean): UserRole {
   if (allowAdmin && input === 'admin') {
     return 'admin';
   }
-  if (input === 'vendor' || input === 'runner') {
+  if (allowAdmin && input === 'runner') {
+    return 'runner';
+  }
+  // Strict public allowlist: 'buyer' or 'vendor' only (NEVER 'admin')
+  if (input === 'buyer' || input === 'vendor') {
     return input;
   }
   return 'vendor';
@@ -89,8 +105,31 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     }
 
     const body = parsed.data;
+    const sql = getDb(context.env);
+    const clientIp = getRequestClientIp(context.request);
 
-    // Anti-bot & consent gate: allow admin, valid INVITE_CODE, OR verified human + Privacy Policy consent
+    // 1. DB-backed sliding-window rate limit: max 5 registrations per hashed IP per 15 min
+    const ipHash = await hashRateLimitKey(`mad:reg:${clientIp}`);
+    const rl = await checkSlidingWindowLimit(
+      sql,
+      ipHash,
+      REGISTER_MAX_ATTEMPTS,
+      REGISTER_WINDOW_MINUTES,
+      true
+    );
+    if (!rl.allowed) {
+      return jsonResponse(
+        {
+          error:
+            'Too many registration attempts from this address. Please try again in 15 minutes.',
+        },
+        429,
+        { 'Retry-After': String(rl.retryAfterSec) },
+        context.request
+      );
+    }
+
+    // 2. Anti-bot & consent gate
     const caller = await getSessionFromRequest(context.request, context.env);
     const isAdminCaller = caller?.role === 'admin';
     const configuredInvite = (context.env?.INVITE_CODE ?? '').trim();
@@ -114,18 +153,56 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         );
       }
 
-      const humanCheck = await verifyHumanChallenge(
-        body.challengeToken,
-        body.challengeAnswer,
-        context.env
-      );
-      if (!humanCheck.ok) {
-        return jsonResponse(
-          { error: humanCheck.reason ?? 'Please complete the human verification check.' },
-          403,
-          undefined,
-          context.request
+      const turnstileSecret = context.env?.TURNSTILE_SECRET_KEY?.trim() ?? '';
+      if (turnstileSecret && !turnstileSecret.startsWith('your_')) {
+        const tsCheck = await verifyTurnstileToken(
+          body.turnstileToken,
+          clientIp,
+          turnstileSecret
         );
+        if (!tsCheck.ok) {
+          return jsonResponse(
+            { error: tsCheck.reason ?? 'Cloudflare Turnstile verification failed.' },
+            403,
+            undefined,
+            context.request
+          );
+        }
+      } else {
+        const humanCheck = await verifyHumanChallenge(
+          body.challengeToken,
+          body.challengeAnswer,
+          context.env
+        );
+        if (!humanCheck.ok || !humanCheck.nonce || !humanCheck.exp) {
+          return jsonResponse(
+            {
+              error:
+                humanCheck.reason ?? 'Please complete the human verification check.',
+            },
+            403,
+            undefined,
+            context.request
+          );
+        }
+
+        const nonceRes = await consumeChallengeNonce(
+          sql,
+          humanCheck.nonce,
+          humanCheck.exp
+        );
+        if (!nonceRes.ok) {
+          return jsonResponse(
+            {
+              error:
+                nonceRes.reason ??
+                'This verification challenge was already used. Please request a new one.',
+            },
+            400,
+            undefined,
+            context.request
+          );
+        }
       }
 
       if (body.acceptedPrivacy !== true) {
@@ -144,12 +221,12 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     const name = sanitizeText(body.name, 80) || 'Al Dhafra Member';
     const phone = normalizePhone(body.phone);
     const email = normalizeEmail(body.email);
-    const secret =
-      typeof body.pin === 'string' && body.pin.trim().length > 0
-        ? body.pin.trim()
-        : typeof body.password === 'string'
-        ? body.password.trim()
-        : '';
+    const isPin = typeof body.pin === 'string' && body.pin.trim().length > 0;
+    const secret = isPin
+      ? body.pin!.trim()
+      : typeof body.password === 'string'
+      ? body.password.trim()
+      : '';
 
     if (!phone && !email) {
       return jsonResponse(
@@ -160,34 +237,47 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       );
     }
 
-    if (secret.length < 4 || secret.length > 128) {
+    if (isPin) {
+      if (!/^\d{4,6}$/.test(secret)) {
+        return jsonResponse(
+          { error: 'PIN must be 4 to 6 digits.' },
+          400,
+          undefined,
+          context.request
+        );
+      }
+    } else if (secret.length < 8 || secret.length > 128) {
       return jsonResponse(
-        { error: 'PIN or password must be at least 4 characters.' },
+        { error: 'Password must be at least 8 characters.' },
         400,
         undefined,
         context.request
       );
     }
 
-    // Never allow self-registration to elevate to 'admin'
+    // Strict role allowlist (never elevates to 'admin' on public signup)
     const role = sanitizeRole(body.role, isAdminCaller);
+
+    // TENANT HIJACK FIX: NEVER bind a public self-registered account to an existing vendor_id.
+    // Only an authenticated admin (or valid server invite) may assign an existing vendor_id.
     const rawVendorId = body.vendorId ?? body.vendor_id;
-    const vendorId = rawVendorId
-      ? sanitizeIdentifier(rawVendorId, '', 64) || null
-      : null;
+    const vendorId =
+      (isAdminCaller || hasValidInvite) && rawVendorId
+        ? sanitizeIdentifier(rawVendorId, '', 64) || null
+        : null;
 
     const userId = `usr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const passwordHash = await hashPassword(secret);
 
-    const sql = getDb(context.env);
-
     if (sql) {
-      const existing = await sql`
-        SELECT id FROM users
-        WHERE (${phone || null}::text IS NOT NULL AND phone = ${phone || null})
-           OR (${email || null}::text IS NOT NULL AND LOWER(email) = ${email || null})
-        LIMIT 1
-      `;
+      const [existing] = await withRlsSql(sql, { authLookup: true }, (txn) => [
+        txn`
+          SELECT id FROM users
+          WHERE (${phone || null}::text IS NOT NULL AND phone = ${phone || null})
+             OR (${email || null}::text IS NOT NULL AND LOWER(email) = ${email || null})
+          LIMIT 1
+        `,
+      ]);
 
       if (existing.length > 0) {
         return jsonResponse(
@@ -198,13 +288,15 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
         );
       }
 
-      const inserted = await sql`
-        INSERT INTO users (id, name, phone, email, password_hash, role, vendor_id)
-        VALUES (${userId}, ${name}, ${phone || null}, ${email || null}, ${passwordHash}, ${role}, ${vendorId})
-        RETURNING id, name, phone, email, role, vendor_id
-      `;
+      const [inserted] = await withRlsSql(sql, { authLookup: true }, (txn) => [
+        txn`
+          INSERT INTO users (id, name, phone, email, password_hash, role, vendor_id)
+          VALUES (${userId}, ${name}, ${phone || null}, ${email || null}, ${passwordHash}, ${role}, ${vendorId})
+          RETURNING id, name, phone, email, role, vendor_id
+        `,
+      ]);
 
-      const row = inserted[0] as {
+      const row = inserted[0] as unknown as {
         id: string;
         name: string;
         phone: string | null;
