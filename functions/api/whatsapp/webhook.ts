@@ -1,5 +1,6 @@
 import { isAuthenticatedOrBearer, timingSafeStringEqual } from '../../_lib/auth';
 import {
+  createRlsTaggedClient,
   getAdminWhatsAppDigits,
   getCorsHeaders,
   getDb,
@@ -606,7 +607,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           // Only persist to Neon when NOT demoOnly (never mutate live DB from unauthenticated simulator)
           if (sql && !demoOnly) {
             try {
-              await sql`
+              const rlsSql = createRlsTaggedClient(sql, { role: 'admin' });
+              await rlsSql`
                 INSERT INTO whatsapp_events (id, vendor_id, event_type, from_phone, text_body, payload_json, data_source)
                 VALUES (
                   ${record.id},

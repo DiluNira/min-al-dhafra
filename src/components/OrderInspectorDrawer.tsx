@@ -19,7 +19,7 @@ interface OrderInspectorDrawerProps {
 }
 
 const FRIENDLY_STAGE_LABELS: Record<OrderStage, string> = {
-  PAID: 'Customer Paid (Apple Pay)',
+  PAID: 'Customer Paid (Apple Pay, simulated)',
   WHATSAPP_SENT: 'Shop Alerted on WhatsApp',
   VENDOR_READY: 'Packed & Ready for Runner',
   DISPATCHED: 'Picked Up & Sent to Customer',

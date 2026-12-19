@@ -1,5 +1,6 @@
 'use client';
 
+import SimulatedChip from '@/components/SimulatedChip';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -171,8 +172,9 @@ export default function WhatsAppPage() {
         <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
           WhatsApp Messages
         </h1>
+        <SimulatedChip />
         <p className="mt-1 text-base text-[var(--ink-secondary)]">
-          Test live WhatsApp messages for {activeVendor.name}.
+          Simulated WhatsApp messages for {activeVendor.name}.
         </p>
       </div>
 
@@ -284,7 +286,7 @@ export default function WhatsAppPage() {
       <section className="heritage-card overflow-hidden rounded-3xl">
         <div className="border-b border-[var(--border-hairline)] px-5 py-4 sm:px-6">
           <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
-            Recent Messages
+            Recent Messages (sample conversation, simulated)
           </h2>
         </div>
 

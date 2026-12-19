@@ -1,5 +1,6 @@
 import { isAuthenticatedOrBearer } from '../../_lib/auth';
 import {
+  createRlsTaggedClient,
   getAdminWhatsAppNumber,
   getCorsHeaders,
   getDb,
@@ -30,9 +31,10 @@ async function loadPassRecord(
   const defaultWhatsapp = getAdminWhatsAppNumber(context.env);
 
   if (sql) {
+    const rlsSql = createRlsTaggedClient(sql, { role: 'admin' });
     let rows: Array<Record<string, unknown>> = [];
     if (idParam) {
-      rows = (await sql`
+      rows = (await rlsSql`
         SELECT
           wp.id, wp.vendor_id, wp.pass_code, wp.holder_phone, wp.reorder_count, wp.data_source, wp.created_at,
           v.name AS vendor_name, v.arabic_name AS vendor_arabic_name, v.location, v.jar_sku, v.whatsapp_number
@@ -43,7 +45,7 @@ async function loadPassRecord(
       `) as Array<Record<string, unknown>>;
     }
     if (rows.length === 0) {
-      rows = (await sql`
+      rows = (await rlsSql`
         SELECT
           wp.id, wp.vendor_id, wp.pass_code, wp.holder_phone, wp.reorder_count, wp.data_source, wp.created_at,
           v.name AS vendor_name, v.arabic_name AS vendor_arabic_name, v.location, v.jar_sku, v.whatsapp_number

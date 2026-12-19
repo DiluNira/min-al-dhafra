@@ -4,6 +4,24 @@ Built by **Team 404: Footprint Not Found** for **Tatweer Hackathon Edition 2** (
 
 Min Al Dhafra is a zero-app QR-to-WhatsApp and Mobile Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
 
+**For judges:** start with [JUDGES.md](JUDGES.md) (what is real vs simulated, how it works, how to run it).  
+**Demo video:** (link added before the deadline)
+
+## Changes since Milestone 3
+
+Based on feedback from our two outside reviewers (Endrum Weave and Zehras Collection):
+
+- Added an in-stock / out-of-stock toggle for products (they asked for out-of-stock updates).
+- Added "Add Company" and multi-tenant accounts, with vendor ownership checks on edit and delete.
+- Hid test and reviewer data behind a "Show Concept Reviewers / Test Data" checkbox.
+- Labelled unit economics as projected or planned, and every demo page as simulated data.
+- Added a human-verification step on registration and a privacy policy page.
+- Added a "What is real and what is simulated" section and a JUDGES.md guide.
+
+Next steps from their feedback (planned, not built): a product catalogue with images and descriptions, size and colour variations, and fuller vendor order and earnings tracking.
+
+Commits authored as "DiluNira" were made by team member Diluksh Fernando.
+
 ## What is real and what is simulated
 - Working code: the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
 - Simulated: the vendors, orders, runners and WhatsApp messages in the demo are sample data. WhatsApp replies run in a built-in simulator, with no live number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected.

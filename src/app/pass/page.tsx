@@ -1,5 +1,6 @@
 'use client';
 
+import SimulatedChip from '@/components/SimulatedChip';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -422,6 +423,7 @@ function MobileWalletPassInner() {
           <h1 className="font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)]">
             Mobile Wallet Pass
           </h1>
+          <SimulatedChip />
           <p className="text-xs text-[var(--ink-secondary)]">
             Scan, stamp &amp; reorder direct from Al Dhafra
           </p>

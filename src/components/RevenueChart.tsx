@@ -103,8 +103,8 @@ export function RevenueChart({ data, vendorName }: RevenueChartProps) {
             AED {settledTotal.toLocaleString('en-US')} total sales
           </h2>
           <p className="mt-1 text-sm text-[var(--ink-secondary)]">
-            AED {settledFamily.toLocaleString('en-US')} paid directly to{' '}
-            {vendorName}
+            AED {settledFamily.toLocaleString('en-US')} would be paid directly to{' '}
+            {vendorName} (simulated)
           </p>
         </div>
 

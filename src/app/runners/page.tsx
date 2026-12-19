@@ -11,6 +11,7 @@ import {
 import { useVendorStore } from '@/context/VendorStoreContext';
 import { Order } from '@/lib/types';
 import { buildWhatsAppDeepLink } from '@/lib/whatsapp-client';
+import SimulatedChip from '@/components/SimulatedChip';
 
 export default function RunnersPage() {
   const {
@@ -42,6 +43,7 @@ export default function RunnersPage() {
         <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
           Youth Runners
         </h1>
+        <SimulatedChip />
         <p className="mt-1 text-base text-[var(--ink-secondary)]">
           Home pickup from {activeVendor.location} · Youth runners earn 10%
           (typical AED 15) per pickup.

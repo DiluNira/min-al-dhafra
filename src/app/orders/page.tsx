@@ -15,6 +15,7 @@ import {
 import { useVendorStore } from '@/context/VendorStoreContext';
 import { Order, OrderStage } from '@/lib/types';
 import { buildWhatsAppDeepLink } from '@/lib/whatsapp-client';
+import SimulatedChip from '@/components/SimulatedChip';
 
 type SimpleOrderFilter = 'ALL' | 'ACTIVE' | 'COMPLETED';
 
@@ -97,6 +98,7 @@ export default function OrdersPage() {
           <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
             Orders
           </h1>
+        <SimulatedChip />
           <p className="mt-1 text-base text-[var(--ink-secondary)]">
             {activeVendor.name}
           </p>

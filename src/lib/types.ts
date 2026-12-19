@@ -8,7 +8,7 @@ export const ORDER_STAGES: OrderStage[] = [
 ];
 
 export const STAGE_LABELS: Record<OrderStage, string> = {
-  PAID: 'QR Reorder Paid (Apple Pay)',
+  PAID: 'QR Reorder Paid (Apple Pay, simulated)',
   WHATSAPP_SENT: 'Arabic WhatsApp Ping Sent',
   VENDOR_READY: 'Vendor Tapped [جاهز / Ready]',
   DISPATCHED: 'Youth Runner Picked Up & Dispatched',

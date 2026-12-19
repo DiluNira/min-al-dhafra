@@ -1,5 +1,6 @@
-import { isAuthenticatedOrBearer } from '../../_lib/auth';
+import { getSessionFromRequest, hasValidBearerAuth } from '../../_lib/auth';
 import {
+  createRlsTaggedClient,
   getDb,
   jsonResponse,
   maskPhone,
@@ -41,16 +42,27 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
       context.env.WHATSAPP_ACCESS_TOKEN || context.env.WHATSAPP_TOKEN;
     const isLive = Boolean(token && context.env.WHATSAPP_PHONE_NUMBER_ID);
     const sql = getDb(context.env);
-    const authenticated = await isAuthenticatedOrBearer(
-      context.request,
-      context.env
-    );
+    const session = await getSessionFromRequest(context.request, context.env);
+    const hasBearer = hasValidBearerAuth(context.request, context.env);
+    const authenticated = hasBearer || session !== null;
 
     let events: WebhookEventRecord[] = [];
 
     if (sql) {
       try {
-        const rows = (await sql`
+        const rlsSql = createRlsTaggedClient(
+          sql,
+          hasBearer
+            ? { role: 'admin' }
+            : session
+              ? {
+                  userId: session.id,
+                  role: session.role,
+                  vendorId: session.vendorId,
+                }
+              : null
+        );
+        const rows = (await rlsSql`
           SELECT id, event_type, from_phone, text_body, payload_json, created_at
           FROM whatsapp_events
           ORDER BY created_at DESC

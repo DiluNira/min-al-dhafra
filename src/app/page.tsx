@@ -1,5 +1,6 @@
 'use client';
 
+import SimulatedChip from '@/components/SimulatedChip';
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
@@ -159,7 +160,7 @@ export default function HomePage() {
       {
         key: 'PAID' as OrderStage,
         label: 'QR Scan',
-        detail: 'Apple Pay jar scan',
+        detail: 'Apple Pay (planned)',
         count: qrScanCount,
         icon: QrCode,
       },
@@ -297,6 +298,7 @@ export default function HomePage() {
             <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
             {databaseMode === 'neon_live' ? 'Neon Live' : 'Al Dhafra Ops'}
           </span>
+          <SimulatedChip />
         </div>
       </div>
 

@@ -273,7 +273,7 @@ export const INITIAL_MESSAGES: WhatsAppMessage[] = [
     senderName: 'Khaled Al Mazrouei (Liwa)',
     senderRole: 'Youth Runner',
     bodyEn:
-      'Picked up ORD-8841 from Umm Saeed homestead in Mezaira’a and dropped at Liwa Courier Hub. AED 200 credited to family, AED 25 to runner.',
+      'Picked up ORD-8841 from Umm Saeed homestead in Mezaira’a and dropped at Liwa Courier Hub. AED 200 credited to family, AED 25 to runner (simulated).',
     bodyAr: 'تم استلام الطلب ORD-8841 وتسليمه لمركز الشحن في ليوا مع صورة التأكيد.',
     timestamp: '16:45 GST',
     orderId: 'ORD-8841',
@@ -313,7 +313,7 @@ export const INITIAL_MESSAGES: WhatsAppMessage[] = [
     senderName: 'Tourist Wallet Pass (Sharjah)',
     senderRole: 'Tourist',
     bodyEn:
-      'Scanned jar QR sticker (LIF-B14-DUK) and completed AED 200 Apple Pay reorder for Royal Liwa Dukhoon Refill.',
+      'Scanned jar QR sticker (LIF-B14-DUK) and completed AED 200 Apple Pay reorder (simulated) for Royal Liwa Dukhoon Refill.',
     timestamp: '20:14 GST',
     orderId: 'ORD-8844',
     webhookStatus: '200 OK',

@@ -12,6 +12,7 @@ import {
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { RevenueChart } from '@/components/RevenueChart';
 import { useVendorStore } from '@/context/VendorStoreContext';
+import SimulatedChip from '@/components/SimulatedChip';
 
 export default function EarningsPage() {
   const {
@@ -36,6 +37,7 @@ export default function EarningsPage() {
         <h1 className="font-serif text-2xl font-semibold text-[var(--ink-primary)] sm:text-3xl">
           Earnings, Unit Economics &amp; UAE Compliance
         </h1>
+        <SimulatedChip />
         <p className="mt-1 text-base text-[var(--ink-secondary)]">
           Product subtotal for {activeVendor.name} splits 80 / 10 / 10
           automatically; inter-emirate courier shipping is buyer-paid
