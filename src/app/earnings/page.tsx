@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   Building2,
   CheckCircle2,
@@ -19,6 +21,14 @@ export default function EarningsPage() {
     platformPayoutAed,
     chartData,
   } = useVendorStore();
+  const [sampleOrderAed, setSampleOrderAed] = useState<number>(150);
+  const simFamily = Number((sampleOrderAed * 0.8).toFixed(2));
+  const simRunner = Number((sampleOrderAed * 0.1).toFixed(2));
+  const simPlatform = Number((sampleOrderAed * 0.1).toFixed(2));
+  const simPsp = Number((sampleOrderAed * 0.029 + 1).toFixed(2));
+  const simWa = 0.5;
+  const simNet = Math.max(0, Number((simPlatform - simPsp - simWa).toFixed(2)));
+  const simCourierFree = sampleOrderAed >= 300;
 
   return (
     <div className="space-y-6">
@@ -67,7 +77,7 @@ export default function EarningsPage() {
             <AnimatedNumber value={platformPayoutAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            ~AED 9.15 net margin/order after PSP &amp; WhatsApp fees
+            ~AED {simNet.toFixed(2)} net margin/order after PSP &amp; WhatsApp fees
           </p>
         </section>
       </div>
@@ -77,7 +87,7 @@ export default function EarningsPage() {
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-serif text-xl font-semibold text-[var(--ink-primary)]">
-              Transparent Unit Economics (Sample AED 150 Reorder)
+              Interactive Unit Economics Calculator (AED 100–450)
             </h2>
             <p className="text-sm text-[var(--ink-secondary)]">
               Product revenue split is strictly ring-fenced from buyer-paid
@@ -85,15 +95,42 @@ export default function EarningsPage() {
             </p>
           </div>
           <span className="heritage-pill-badge self-start rounded-full px-3 py-1 font-mono text-xs font-semibold sm:self-auto">
-            Product Subtotal: AED 150
+            Product Subtotal: AED {sampleOrderAed}
           </span>
+        </div>
+
+        <div className="space-y-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4">
+          <div className="flex items-center justify-between text-xs">
+            <label htmlFor="earnings-order-slider" className="font-mono uppercase tracking-wider text-[var(--ink-secondary)]">
+              Slide to model order subtotal
+            </label>
+            <span className="provenance-stamp font-mono text-xs font-bold text-[#8C2D19] dark:text-[#E4AB4F]">
+              AED {sampleOrderAed}
+            </span>
+          </div>
+          <input
+            id="earnings-order-slider"
+            type="range"
+            min={100}
+            max={450}
+            step={10}
+            value={sampleOrderAed}
+            onChange={(e) => setSampleOrderAed(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[#8C2D19] dark:accent-[#E4AB4F]"
+          />
+          <div className="flex justify-between font-mono text-[10px] text-[var(--ink-muted)]">
+            <span>AED 100</span>
+            <span>AED 150 (typical jar)</span>
+            <span>AED 300+ (free courier)</span>
+            <span>AED 450</span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Column 1: Product Revenue Split */}
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 sm:p-5 space-y-3">
             <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#8C2D19] dark:text-[#E0A444]">
-              1. Product Revenue Split (AED 150)
+              1. Product Revenue Split (AED {sampleOrderAed})
             </p>
             <ul className="space-y-2.5 text-sm">
               <li className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-2.5">
@@ -106,7 +143,7 @@ export default function EarningsPage() {
                   </p>
                 </div>
                 <span className="shrink-0 font-mono text-sm font-bold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
-                  AED 120.00
+                  AED {simFamily.toFixed(2)}
                 </span>
               </li>
 
@@ -124,7 +161,7 @@ export default function EarningsPage() {
                   </p>
                 </div>
                 <span className="shrink-0 font-mono text-sm font-bold text-[#C88A2E] dark:text-[#E0A444] tabular-nums">
-                  AED 15.00
+                  AED {simRunner.toFixed(2)}
                 </span>
               </li>
 
@@ -134,13 +171,13 @@ export default function EarningsPage() {
                     Platform Ops (10% — Itemized)
                   </p>
                   <span className="shrink-0 font-mono text-sm font-bold text-[var(--ink-primary)] tabular-nums">
-                    AED 15.00
+                    AED {simPlatform.toFixed(2)}
                   </span>
                 </div>
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3 font-mono text-xs space-y-1">
                   <div className="flex justify-between text-[var(--ink-secondary)]">
                     <span>UAE PSP fee (~2.9% + AED 1)</span>
-                    <span className="tabular-nums">-AED 5.35</span>
+                    <span className="tabular-nums">-AED {simPsp.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-[var(--ink-secondary)]">
                     <span>WhatsApp Cloud API utility templates</span>
@@ -148,7 +185,7 @@ export default function EarningsPage() {
                   </div>
                   <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1 font-semibold text-[#15803D] dark:text-[#4ADE80]">
                     <span>Net Contribution Margin / Order</span>
-                    <span className="tabular-nums">~AED 9.15</span>
+                    <span className="tabular-nums">~AED {simNet.toFixed(2)}</span>
                   </div>
                 </div>
               </li>
@@ -165,10 +202,10 @@ export default function EarningsPage() {
 
               <div className="flex items-baseline justify-between gap-2">
                 <p className="font-serif text-2xl font-bold text-[var(--ink-primary)] tabular-nums">
-                  AED 25 – 30
+                  {simCourierFree ? 'FREE (AED 0)' : '+AED 28'}
                 </p>
                 <span className="rounded-full border border-[#15803D]/30 bg-[#15803D]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#15803D] dark:text-[#4ADE80]">
-                  Free above AED 300
+                  {simCourierFree ? 'Unlocked (≥ AED 300)' : 'Free above AED 300'}
                 </span>
               </div>
 

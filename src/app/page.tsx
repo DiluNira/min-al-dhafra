@@ -70,7 +70,6 @@ export default function HomePage() {
 
   const prefersReducedMotion = useReducedMotion();
   const [liveReorderCount, setLiveReorderCount] = useState<number>(3);
-  const [sampleOrderAed, setSampleOrderAed] = useState<number>(150);
   const [selectedStation, setSelectedStation] = useState<number>(1);
   const [simTyping, setSimTyping] = useState(false);
   const [simReplySent, setSimReplySent] = useState(false);
@@ -174,18 +173,6 @@ export default function HomePage() {
     ];
   }, [vendorOrders]);
 
-  // Live unit-economics slider math
-  const familyShareSim = Number((sampleOrderAed * 0.8).toFixed(2));
-  const runnerShareSim = Number((sampleOrderAed * 0.1).toFixed(2));
-  const platformGrossSim = Number((sampleOrderAed * 0.1).toFixed(2));
-  const pspFeeSim = Number((sampleOrderAed * 0.029 + 1).toFixed(2));
-  const whatsappFeeSim = 0.5;
-  const platformNetSim = Math.max(
-    0,
-    Number((platformGrossSim - pspFeeSim - whatsappFeeSim).toFixed(2))
-  );
-  const buyerCourierFree = sampleOrderAed >= 300;
-
   async function handleAdvanceCorridor() {
     if (activePipelineOrder) {
       const next = NEXT_STAGE_MAP[activePipelineOrder.stage];
@@ -231,37 +218,12 @@ export default function HomePage() {
     liveReorderCount % 5 === 0 && liveReorderCount > 0 ? 5 : liveReorderCount % 5
   );
   const progressPct = (selectedStation / 3) * 100;
+  const featuredFamilyPayout = Math.round(activeVendor.featuredProduct.priceAed * 0.8);
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6">
-      {/* 1. Editorial Masthead & Underline Vendor Switcher */}
-      <header className="space-y-4 border-b border-[var(--border-hairline)] pb-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-3">
-            <h1 className="font-serif text-3xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
-              Min Al Dhafra
-            </h1>
-            <span
-              lang="ar"
-              dir="rtl"
-              className="font-arabic text-2xl font-bold text-[#8C2D19] dark:text-[#E4AB4F]"
-            >
-              من الظفرة
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-sm border border-dashed border-[#8C2D19]/50 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C2D19] dark:border-[#E4AB4F]/50 dark:text-[#E4AB4F]">
-              ZERO-APP · 80/10/10
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
-              {databaseMode === 'neon_live' ? 'Neon Live' : 'Al Dhafra Ops'}
-            </span>
-          </div>
-        </div>
-
-        {/* Clean Editorial Underline Vendor Tabs */}
+      {/* 1. Single Clean Editorial Underline Shop Switcher (Zero Duplicate Brand H1) */}
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-hairline)]">
         <div
           role="tablist"
           aria-label="Select Al Dhafra productive family"
@@ -294,11 +256,21 @@ export default function HomePage() {
             );
           })}
         </div>
-      </header>
+
+        <div className="flex items-center gap-2.5 pb-2">
+          <span className="inline-flex items-center gap-1 rounded-sm border border-dashed border-[#8C2D19]/45 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C2D19] dark:border-[#E4AB4F]/45 dark:text-[#E4AB4F]">
+            ZERO-APP · 80/10/10
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
+            {databaseMode === 'neon_live' ? 'Neon Live' : 'Al Dhafra Ops'}
+          </span>
+        </div>
+      </div>
 
       {/* 2. Asymmetric 7/5 Desert Editorial Atelier Grid */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-        {/* LEFT 7 COLS: Open-Air Hairline Sections (Zero Nested White Boxes) */}
+        {/* LEFT 7 COLS: Active Family Masthead, Dispatch Corridor, Compact 1-Line Split Bar */}
         <div className="space-y-8 lg:col-span-7">
           {/* Section A: Active Family Masthead & Inline Serif KPIs */}
           <section className="border-b border-[var(--border-hairline)] pb-6">
@@ -321,9 +293,9 @@ export default function HomePage() {
             </div>
 
             <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-[28px]">
+              <h1 className="font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
                 {activeVendor.name}
-              </h2>
+              </h1>
               <p
                 lang="ar"
                 dir="rtl"
@@ -460,52 +432,30 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* Section C: Transparent Unit Economics Ledger with Interactive Order Value Slider */}
-          <section aria-label="Transparent Unit Economics Ledger" className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E4AB4F]">
-                  Transparent Unit Economics
-                </p>
-                <h2 className="mt-0.5 font-serif text-xl font-semibold text-[var(--ink-primary)]">
-                  80 / 10 / 10 Product Split + Buyer Courier
-                </h2>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <label
-                  htmlFor="order-value-slider"
-                  className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]"
-                >
-                  Order:
-                </label>
-                <span className="provenance-stamp font-mono text-xs font-bold text-[#8C2D19] dark:text-[#E4AB4F]">
-                  AED {sampleOrderAed}
+          {/* Section C: Clean 1-Line 80/10/10 + Buyer-Paid Courier Summary Bar */}
+          <section aria-label="Unit economics summary" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--ink-primary)]">
+                <span className="font-semibold text-[#8C2D19] dark:text-[#E4AB4F]">
+                  80% Family
+                </span>
+                <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
+                <span>10% Youth Runner (Batched)</span>
+                <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
+                <span>10% Platform</span>
+                <span aria-hidden="true" className="text-[var(--ink-muted)]">·</span>
+                <span className="text-[#15803D] dark:text-[#4ADE80]">
+                  Buyer-Paid Courier (AED 25–30)
                 </span>
               </div>
+              <Link
+                href="/earnings"
+                className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8C2D19] hover:underline dark:text-[#E4AB4F]"
+              >
+                <span>Full Split &amp; Calculator →</span>
+              </Link>
             </div>
 
-            {/* Interactive Order Value Slider (AED 100 - 450) */}
-            <div className="space-y-1.5">
-              <input
-                id="order-value-slider"
-                type="range"
-                min={100}
-                max={450}
-                step={10}
-                value={sampleOrderAed}
-                onChange={(e) => setSampleOrderAed(Number(e.target.value))}
-                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[#8C2D19] dark:accent-[#E4AB4F]"
-              />
-              <div className="flex justify-between font-mono text-[10px] text-[var(--ink-muted)]">
-                <span>AED 100</span>
-                <span>AED 150 (typical jar)</span>
-                <span>AED 300+ (free courier)</span>
-                <span>AED 450</span>
-              </div>
-            </div>
-
-            {/* Hairline Segmented 80/10/10 Bar */}
             <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-raised)]">
               <motion.div
                 initial={prefersReducedMotion ? false : { scaleX: 0 }}
@@ -529,57 +479,6 @@ export default function HomePage() {
                 className="h-full bg-[#574E46] dark:bg-[#786D62]"
               />
             </div>
-
-            {/* 4 Open-Air Top-Rule KPI Columns */}
-            <div className="grid grid-cols-2 gap-4 pt-1 sm:grid-cols-4">
-              <div className="border-t-2 border-[#8C2D19] pt-3 dark:border-[#B8432A]">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  80% Family
-                </p>
-                <p className="mt-1 font-serif text-xl font-bold text-[#8C2D19] dark:text-[#E4AB4F]">
-                  AED {familyShareSim.toFixed(0)}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
-                  Direct to licensed household
-                </p>
-              </div>
-
-              <div className="border-t-2 border-[#C88A2E] pt-3 dark:border-[#E4AB4F]">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  10% Youth Runner
-                </p>
-                <p className="mt-1 font-serif text-xl font-bold text-[var(--ink-primary)]">
-                  AED {runnerShareSim.toFixed(0)}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
-                  Batched 6–10 parcels/run
-                </p>
-              </div>
-
-              <div className="border-t-2 border-[#574E46] pt-3 dark:border-[#786D62]">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  10% Platform Ops
-                </p>
-                <p className="mt-1 font-serif text-xl font-bold text-[var(--ink-primary)]">
-                  AED {platformGrossSim.toFixed(0)}
-                </p>
-                <p className="mt-0.5 font-mono text-[10px] leading-snug text-[#15803D] dark:text-[#4ADE80]">
-                  Net ~AED {platformNetSim.toFixed(2)} after PSP
-                </p>
-              </div>
-
-              <div className="border-t-2 border-[#15803D] pt-3 dark:border-[#22C55E]">
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  Buyer Courier
-                </p>
-                <p className="mt-1 font-serif text-xl font-bold text-[#15803D] dark:text-[#4ADE80]">
-                  {buyerCourierFree ? 'FREE' : '+AED 28'}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
-                  {buyerCourierFree ? 'Unlocked (≥ AED 300)' : 'Free ≥ AED 300'}
-                </p>
-              </div>
-            </div>
           </section>
         </div>
 
@@ -598,6 +497,11 @@ export default function HomePage() {
               <div aria-hidden="true" className="sadu-ribbon" />
 
               <div className="p-5">
+                {/* Role Indicator: Buyer View */}
+                <p className="mb-3 font-mono text-[10px] tracking-wide text-[#D4CCC4]">
+                  Buyer View · Opens cleanly on any phone without app install
+                </p>
+
                 {/* Pass Header */}
                 <div className="flex items-center justify-between gap-2.5 border-b border-[#E4AB4F]/20 pb-3.5">
                   <div className="flex items-center gap-2.5">
@@ -700,7 +604,7 @@ export default function HomePage() {
             </section>
           </InteractiveWalletTilt>
 
-          {/* Compact Artisan WhatsApp Simulator */}
+          {/* Compact Artisan WhatsApp Simulator (clean <strong> rendering, zero raw markdown asterisks) */}
           <section
             aria-label="Compact Artisan WhatsApp Simulator"
             className="border-t border-[var(--border-hairline)] pt-4 space-y-3"
@@ -724,10 +628,10 @@ export default function HomePage() {
                 className="rounded-xl rounded-tr-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-arabic text-sm leading-relaxed text-[var(--ink-primary)]"
               >
                 طلب جديد لـ <strong>{activeVendor.arabicName}</strong> — نصيب
-                الأسرة ٨٠٪ (AED {familyShareSim.toFixed(0)}). اضغط{' '}
-                <span className="font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                الأسرة ٨٠٪ (AED {featuredFamilyPayout}). اضغط{' '}
+                <strong className="text-[#15803D] dark:text-[#4ADE80]">
                   جاهز
-                </span>{' '}
+                </strong>{' '}
                 لإرسال المندوب.
               </div>
 
@@ -756,7 +660,7 @@ export default function HomePage() {
                     lang="ar"
                     className="ml-auto max-w-[90%] rounded-xl rounded-tl-sm bg-[#15803D] px-3 py-2 font-arabic text-sm text-white"
                   >
-                    جاهز ✓ — تم إشعار مندوب شباب الظفرة للاستلام اليومي.
+                    <strong>جاهز ✓</strong> — تم إشعار مندوب شباب الظفرة للاستلام اليومي.
                   </motion.div>
                 )}
               </AnimatePresence>

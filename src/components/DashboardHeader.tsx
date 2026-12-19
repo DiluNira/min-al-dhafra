@@ -128,8 +128,9 @@ export function DashboardHeader() {
             })}
           </nav>
 
-          {/* Right Controls: Simple Shop Selector + Subtle Account Button + Light/Dark Toggle */}
+          {/* Right Controls: Shop Selector (sub-pages only) + Account + Light/Dark Toggle */}
           <div className="flex shrink-0 items-center gap-2">
+            {pathname !== '/' && (
             <div className="relative flex items-center">
               <Store
                 className="pointer-events-none absolute left-3 h-4 w-4 text-[#8C2D19] dark:text-[#E0A444]"
@@ -151,6 +152,7 @@ export function DashboardHeader() {
                 ))}
               </select>
             </div>
+            )}
 
             <Link
               href="/login"
