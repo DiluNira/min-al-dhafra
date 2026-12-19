@@ -25,6 +25,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col bg-transparent text-[var(--ink-primary)]">
       <CinematicLoader />
       <DashboardHeader />
+      <div aria-hidden="true" className="sadu-ribbon shrink-0" />
 
       <main
         className={`mx-auto w-full flex-1 px-4 pb-28 pt-6 transition-opacity duration-150 sm:px-6 md:pb-14 ${

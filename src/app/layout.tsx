@@ -1,19 +1,36 @@
-/* eslint-disable @next/next/no-page-custom-font */
 import type { Metadata, Viewport } from 'next';
-import type { CSSProperties } from 'react';
+import { Amiri, Inter, JetBrains_Mono, Playfair_Display } from 'next/font/google';
 import { AnimatedDunesBackdrop } from '@/components/AnimatedDunesBackdrop';
 import { AppShell } from '@/components/AppShell';
 import './globals.css';
 
-const GOOGLE_FONTS_URL =
-  'https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Playfair+Display:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';
+const playfair = Playfair_Display({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-editorial',
+  display: 'swap',
+});
 
-const FONT_VARS = {
-  '--font-playfair': "'Playfair Display', Georgia, serif",
-  '--font-jakarta': "'Plus Jakarta Sans', system-ui, sans-serif",
-  '--font-plex-mono': "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace",
-  '--font-cairo': "'Cairo', system-ui, sans-serif",
-} as CSSProperties;
+const amiri = Amiri({
+  subsets: ['arabic', 'latin'],
+  weight: ['400', '700'],
+  variable: '--font-arabic',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono-tech',
+  display: 'swap',
+});
+
+const inter = Inter({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-inter',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Min Al Dhafra (من الظفرة) — Vendor & Youth Ops Platform',
@@ -51,15 +68,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning style={FONT_VARS}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${playfair.variable} ${amiri.variable} ${jetbrainsMono.variable} ${inter.variable}`}
+    >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link
-          rel="preconnect"
-          href="https://fonts.gstatic.com"
-          crossOrigin="anonymous"
-        />
-        <link rel="stylesheet" href={GOOGLE_FONTS_URL} />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" href="/favicon.ico" sizes="any" />
         <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
@@ -74,7 +88,7 @@ export default function RootLayout({
         <meta name="theme-color" content="#1C1917" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="relative min-h-screen font-sans text-[var(--ink-primary)] antialiased">
+      <body className="paper-grain relative min-h-screen font-sans text-[var(--ink-primary)] antialiased">
         <AnimatedDunesBackdrop />
         <AppShell>{children}</AppShell>
       </body>

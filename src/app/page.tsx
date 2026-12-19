@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Bike,
@@ -11,12 +11,9 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
-  Package,
   QrCode,
+  ShieldCheck,
   Smartphone,
-  Sparkles,
-  Truck,
-  Wallet,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
@@ -24,10 +21,9 @@ import { BrandLogo } from '@/components/BrandLogo';
 import {
   EASE_OUT_EXPO,
   InteractiveWalletTilt,
-  StaggerItem,
-  StaggerList,
 } from '@/components/MotionPrimitives';
 import { useVendorStore } from '@/context/VendorStoreContext';
+import type { OrderStage } from '@/lib/types';
 import {
   buildWhatsAppDeepLink,
   formatWhatsAppDisplay,
@@ -35,48 +31,19 @@ import {
 
 const PUBLIC_PASS_BASE = 'https://min-al-dhafra.pages.dev/pass';
 
-const MENU_TILES = [
-  {
-    href: '/orders',
-    title: 'Orders',
-    subtitle: 'Manage customer orders',
-    icon: Package,
-    accentClass:
-      'bg-[#8C2D19]/10 text-[#8C2D19] dark:bg-[#B8432A]/20 dark:text-[#E0A444]',
-  },
-  {
-    href: '/pass',
-    title: 'QR & Pass',
-    subtitle: 'Jar sticker & Wallet pass',
-    icon: QrCode,
-    accentClass:
-      'bg-[#C88A2E]/15 text-[#8C2D19] dark:bg-[#E0A444]/20 dark:text-[#E0A444]',
-  },
-  {
-    href: '/runners',
-    title: 'Youth Runners',
-    subtitle: 'Home pickup & delivery',
-    icon: Bike,
-    accentClass:
-      'bg-[#C88A2E]/15 text-[#8C2D19] dark:bg-[#E0A444]/20 dark:text-[#E0A444]',
-  },
-  {
-    href: '/earnings',
-    title: 'Earnings',
-    subtitle: '80 / 10 / 10 payout split',
-    icon: Wallet,
-    accentClass:
-      'bg-[#8C2D19]/10 text-[#8C2D19] dark:bg-[#B8432A]/20 dark:text-[#E0A444]',
-  },
-  {
-    href: '/whatsapp',
-    title: 'WhatsApp',
-    subtitle: 'Messages & live test',
-    icon: MessageCircle,
-    accentClass:
-      'bg-[#15803D]/12 text-[#15803D] dark:bg-[#22C55E]/15 dark:text-[#22C55E]',
-  },
-];
+const NEXT_STAGE_MAP: Record<OrderStage, OrderStage | null> = {
+  PAID: 'WHATSAPP_SENT',
+  WHATSAPP_SENT: 'VENDOR_READY',
+  VENDOR_READY: 'DISPATCHED',
+  DISPATCHED: null,
+};
+
+const STAGE_INDEX: Record<OrderStage, number> = {
+  PAID: 0,
+  WHATSAPP_SENT: 1,
+  VENDOR_READY: 2,
+  DISPATCHED: 3,
+};
 
 interface LivePassSummary {
   id: string;
@@ -87,21 +54,26 @@ interface LivePassSummary {
 
 export default function HomePage() {
   const {
+    vendors,
+    selectedVendorId,
+    selectVendor,
     activeVendor,
     vendorOrders,
-    totalRevenueAed,
     familyPayoutAed,
-    runnerPayoutsAed,
-    platformPayoutAed,
     activeOrdersCount,
-    readyCount,
     activeWhatsAppNumber,
     databaseMode,
+    advanceOrder,
+    simulateReorder,
+    simulateVendorReady,
   } = useVendorStore();
 
   const prefersReducedMotion = useReducedMotion();
   const [liveReorderCount, setLiveReorderCount] = useState<number>(3);
-  const [selectedStation, setSelectedStation] = useState<number>(2);
+  const [sampleOrderAed, setSampleOrderAed] = useState<number>(150);
+  const [selectedStation, setSelectedStation] = useState<number>(1);
+  const [simTyping, setSimTyping] = useState(false);
+  const [simReplySent, setSimReplySent] = useState(false);
 
   // Sync live reorder count from /api/passes for the active vendor pass
   useEffect(() => {
@@ -137,6 +109,27 @@ export default function HomePage() {
     };
   }, [activeVendor.id, activeVendor.passId]);
 
+  // Reset compact WhatsApp simulator state when switching vendors
+  useEffect(() => {
+    setSimTyping(false);
+    setSimReplySent(false);
+  }, [activeVendor.id]);
+
+  // Identify active order to advance on the dispatch corridor
+  const activePipelineOrder = useMemo(() => {
+    return (
+      vendorOrders.find((o) => o.stage !== 'DISPATCHED') ??
+      vendorOrders[0] ??
+      null
+    );
+  }, [vendorOrders]);
+
+  useEffect(() => {
+    if (activePipelineOrder) {
+      setSelectedStation(STAGE_INDEX[activePipelineOrder.stage]);
+    }
+  }, [activePipelineOrder]);
+
   const corridorStations = useMemo(() => {
     const qrScanCount = vendorOrders.filter((o) => o.stage === 'PAID').length;
     const artisanCount = vendorOrders.filter(
@@ -151,28 +144,28 @@ export default function HomePage() {
 
     return [
       {
-        key: 'PAID',
+        key: 'PAID' as OrderStage,
         label: 'QR Scan',
         detail: 'Apple Pay jar scan',
         count: qrScanCount,
         icon: QrCode,
       },
       {
-        key: 'WHATSAPP_SENT',
+        key: 'WHATSAPP_SENT' as OrderStage,
         label: 'Artisan Ready',
         detail: 'Arabic WhatsApp ping',
         count: artisanCount,
         icon: ChefHat,
       },
       {
-        key: 'VENDOR_READY',
+        key: 'VENDOR_READY' as OrderStage,
         label: 'Youth Runner',
-        detail: 'Batched homestead pickup',
+        detail: 'Batched daily pickup',
         count: runnerCount,
         icon: Bike,
       },
       {
-        key: 'DISPATCHED',
+        key: 'DISPATCHED' as OrderStage,
         label: 'Delivered',
         detail: 'Hub to UAE doorstep',
         count: deliveredCount,
@@ -180,6 +173,50 @@ export default function HomePage() {
       },
     ];
   }, [vendorOrders]);
+
+  // Live unit-economics slider math
+  const familyShareSim = Number((sampleOrderAed * 0.8).toFixed(2));
+  const runnerShareSim = Number((sampleOrderAed * 0.1).toFixed(2));
+  const platformGrossSim = Number((sampleOrderAed * 0.1).toFixed(2));
+  const pspFeeSim = Number((sampleOrderAed * 0.029 + 1).toFixed(2));
+  const whatsappFeeSim = 0.5;
+  const platformNetSim = Math.max(
+    0,
+    Number((platformGrossSim - pspFeeSim - whatsappFeeSim).toFixed(2))
+  );
+  const buyerCourierFree = sampleOrderAed >= 300;
+
+  async function handleAdvanceCorridor() {
+    if (activePipelineOrder) {
+      const next = NEXT_STAGE_MAP[activePipelineOrder.stage];
+      if (next) {
+        advanceOrder(activePipelineOrder.id, next);
+        setSelectedStation(STAGE_INDEX[next]);
+        return;
+      }
+    }
+    await simulateReorder();
+    setSelectedStation(0);
+  }
+
+  function handleArtisanReadySim() {
+    if (simTyping) return;
+    setSimTyping(true);
+    window.setTimeout(() => {
+      setSimTyping(false);
+      setSimReplySent(true);
+      if (activePipelineOrder && activePipelineOrder.stage !== 'DISPATCHED') {
+        const next = NEXT_STAGE_MAP[activePipelineOrder.stage];
+        if (next) {
+          advanceOrder(activePipelineOrder.id, next);
+          setSelectedStation(STAGE_INDEX[next]);
+          return;
+        }
+      }
+      void simulateVendorReady();
+      setSelectedStation(2);
+    }, 450);
+  }
 
   const passSerial = activeVendor.passId;
   const publicPassUrl = `${PUBLIC_PASS_BASE}?id=${encodeURIComponent(passSerial)}`;
@@ -189,209 +226,231 @@ export default function HomePage() {
     activeWhatsAppNumber,
     `WALLET PASS ${passSerial} | 10% Off Post-Festival Reorder | ${activeVendor.name} (SKU ${activeVendor.featuredProduct.sku}) - Min Al Dhafra`
   );
+  const stampDotsFilled = Math.min(
+    5,
+    liveReorderCount % 5 === 0 && liveReorderCount > 0 ? 5 : liveReorderCount % 5
+  );
+  const progressPct = (selectedStation / 3) * 100;
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {/* LEFT COLUMN (lg:col-span-7): Hero, Oasis Dispatch Corridor, 80/10/10 Split Bar, Quick Tiles */}
-        <div className="space-y-6 lg:col-span-7">
-          {/* 1. Active Al Dhafra Productive Family Hero Card */}
-          <StaggerList className="heritage-card overflow-hidden rounded-3xl p-6 pt-7 sm:p-7 sm:pt-8">
-            <div aria-hidden="true" className="al-sadu-strip absolute inset-x-0 top-0" />
-            <StaggerItem>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm text-[var(--ink-secondary)]">
-                  <MapPin
-                    className="h-4 w-4 text-[#8C2D19] dark:text-[#E0A444]"
-                    strokeWidth={1.9}
-                  />
-                  <span>{activeVendor.location}, Al Dhafra</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
-                    {activeVendor.boothCode}
-                  </span>
-                </div>
-                <span className="heritage-pill-badge inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
-                  {databaseMode === 'neon_live' ? 'Neon Live' : 'Al Dhafra Ops'}
-                </span>
-              </div>
-            </StaggerItem>
+    <div className="mx-auto w-full max-w-5xl space-y-6">
+      {/* 1. Editorial Masthead & Underline Vendor Switcher */}
+      <header className="space-y-4 border-b border-[var(--border-hairline)] pb-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-3">
+            <h1 className="font-serif text-3xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+              Min Al Dhafra
+            </h1>
+            <span
+              lang="ar"
+              dir="rtl"
+              className="font-arabic text-2xl font-bold text-[#8C2D19] dark:text-[#E4AB4F]"
+            >
+              من الظفرة
+            </span>
+          </div>
 
-            <StaggerItem>
-              <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-2">
-                <h1 className="font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-3xl">
-                  {activeVendor.name}
-                </h1>
-                <p
-                  lang="ar"
-                  dir="rtl"
-                  className="font-arabic text-lg font-semibold text-[#8C2D19] dark:text-[#E0A444]"
-                >
-                  {activeVendor.arabicName}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-dashed border-[#8C2D19]/50 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C2D19] dark:border-[#E4AB4F]/50 dark:text-[#E4AB4F]">
+              ZERO-APP · 80/10/10
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#15803D] dark:bg-[#22C55E]" />
+              {databaseMode === 'neon_live' ? 'Neon Live' : 'Al Dhafra Ops'}
+            </span>
+          </div>
+        </div>
+
+        {/* Clean Editorial Underline Vendor Tabs */}
+        <div
+          role="tablist"
+          aria-label="Select Al Dhafra productive family"
+          className="flex items-center gap-6 overflow-x-auto pb-px"
+        >
+          {vendors.map((vendor) => {
+            const isSelected = vendor.id === selectedVendorId;
+            return (
+              <button
+                key={vendor.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => selectVendor(vendor.id)}
+                className={`relative shrink-0 pb-2.5 text-left text-xs transition-colors sm:text-sm ${
+                  isSelected
+                    ? 'font-semibold text-[#8C2D19] dark:text-[#E4AB4F]'
+                    : 'font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                }`}
+              >
+                <span className="whitespace-nowrap">{vendor.name}</span>
+                {isSelected && (
+                  <motion.span
+                    layoutId="atelier-vendor-underline"
+                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                    className="absolute inset-x-0 bottom-0 h-[2px] bg-[#8C2D19] dark:bg-[#E4AB4F]"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* 2. Asymmetric 7/5 Desert Editorial Atelier Grid */}
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        {/* LEFT 7 COLS: Open-Air Hairline Sections (Zero Nested White Boxes) */}
+        <div className="space-y-8 lg:col-span-7">
+          {/* Section A: Active Family Masthead & Inline Serif KPIs */}
+          <section className="border-b border-[var(--border-hairline)] pb-6">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">
+              <span className="inline-flex items-center gap-1">
+                <MapPin
+                  className="h-3.5 w-3.5 text-[#8C2D19] dark:text-[#E4AB4F]"
+                  strokeWidth={1.85}
+                />
+                <span>{activeVendor.location}, Al Dhafra</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E4AB4F]">
+                SKU {activeVendor.featuredProduct.sku}
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#15803D] dark:text-[#4ADE80]">
+                <ShieldCheck className="h-3 w-3" strokeWidth={2} />
+                Licensed Osar Muntija · ADAFSA / Mobdea
+              </span>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-serif text-2xl font-semibold tracking-tight text-[var(--ink-primary)] sm:text-[28px]">
+                {activeVendor.name}
+              </h2>
+              <p
+                lang="ar"
+                dir="rtl"
+                className="font-arabic text-xl font-bold text-[#8C2D19] dark:text-[#E4AB4F]"
+              >
+                {activeVendor.arabicName}
+              </p>
+            </div>
+            <p className="mt-1 text-xs text-[var(--ink-secondary)] sm:text-sm">
+              {activeVendor.specialty} · Featured: {activeVendor.featuredProduct.name} (AED{' '}
+              {activeVendor.featuredProduct.priceAed})
+            </p>
+
+            {/* Inline Serif Figures separated by a vertical hairline */}
+            <div className="mt-5 flex flex-wrap items-center gap-6 sm:gap-8">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  30d Reorders
+                </p>
+                <p className="mt-0.5 font-serif text-3xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
+                  <AnimatedNumber value={vendorOrders.length} />
+                  <span className="ml-1.5 font-mono text-xs font-medium text-[var(--ink-muted)]">
+                    ({activeOrdersCount} active)
+                  </span>
                 </p>
               </div>
-              <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-                {activeVendor.specialty} · Direct post-festival repeat commerce
-              </p>
-            </StaggerItem>
 
-            <StaggerItem>
-              <div className="mt-5 grid grid-cols-2 gap-3.5">
-                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 sm:p-5">
-                  <p className="text-xs font-medium text-[var(--ink-secondary)] sm:text-sm">
-                    Total Sales (AED)
-                  </p>
-                  <p className="mt-1.5 font-serif text-3xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-4xl">
-                    <AnimatedNumber value={totalRevenueAed} />
-                  </p>
-                </div>
-
-                <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 sm:p-5">
-                  <p className="text-xs font-medium text-[var(--ink-secondary)] sm:text-sm">
-                    Active Orders
-                  </p>
-                  <p className="mt-1.5 font-serif text-3xl font-bold tracking-tight text-[#8C2D19] dark:text-[#E0A444] sm:text-4xl">
-                    <AnimatedNumber value={activeOrdersCount} />
-                  </p>
-                </div>
+              <div className="border-l border-[var(--border-hairline)] pl-6 sm:pl-8">
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                  Family Kept (80%)
+                </p>
+                <p className="mt-0.5 font-serif text-3xl font-bold tracking-tight text-[#8C2D19] dark:text-[#E4AB4F] sm:text-4xl">
+                  AED <AnimatedNumber value={familyPayoutAed} />
+                </p>
               </div>
-            </StaggerItem>
 
-            <StaggerItem>
-              <Link
-                href="/orders"
-                className="mad-btn mad-btn-primary mt-5 min-h-[52px] w-full rounded-2xl px-6 py-3 text-base"
-              >
-                <span>View Active Orders</span>
-                <ArrowRight className="h-5 w-5" strokeWidth={2} />
-              </Link>
-            </StaggerItem>
-          </StaggerList>
+              <div className="ml-auto">
+                <Link
+                  href="/orders"
+                  className="inline-flex items-center gap-1.5 border-b border-[#8C2D19] pb-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-[#8C2D19] hover:opacity-80 dark:border-[#E4AB4F] dark:text-[#E4AB4F]"
+                >
+                  <span>Full Ledger</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            </div>
+          </section>
 
-          {/* 2. Live Animated 4-Station Oasis Dispatch Corridor */}
+          {/* Section B: Interactive 4-Station Oasis Dispatch Corridor */}
           <section
             aria-label="Live Oasis Dispatch Corridor"
-            className="heritage-card rounded-3xl p-5 sm:p-6"
+            className="border-b border-[var(--border-hairline)] pb-7"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E0A444]">
-                  Live Oasis Dispatch Corridor
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E4AB4F]">
+                  Oasis Dispatch Corridor
                 </p>
-                <h2 className="mt-0.5 font-serif text-lg font-semibold text-[var(--ink-primary)]">
+                <h2 className="mt-0.5 font-serif text-xl font-semibold text-[var(--ink-primary)]">
                   Homestead-to-Doorstep Pipeline
                 </h2>
               </div>
-              <Link
-                href="/orders"
-                className="font-mono text-xs font-medium text-[#8C2D19] underline-offset-4 hover:underline dark:text-[#E0A444]"
+
+              <button
+                type="button"
+                onClick={() => void handleAdvanceCorridor()}
+                className="mad-btn mad-btn-primary rounded-xl px-4 py-2 text-xs"
               >
-                {vendorOrders.length} live orders →
-              </Link>
+                <span>
+                  {activePipelineOrder && activePipelineOrder.stage !== 'DISPATCHED'
+                    ? `Advance ${activePipelineOrder.id}`
+                    : 'Trigger New QR Order'}
+                </span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+              </button>
             </div>
 
-            {/* Animated SVG Connector Flow (Desktop & Tablet) */}
-            <div className="relative mt-5">
+            {/* Animated Terracotta Progress Line */}
+            <div className="relative mt-6">
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute left-[12%] right-[12%] top-7 hidden h-6 sm:block"
+                className="relative mx-6 hidden h-[2px] bg-[var(--border-hairline)] sm:block"
               >
-                <svg
-                  viewBox="0 0 400 24"
-                  preserveAspectRatio="none"
-                  className="h-full w-full overflow-visible"
-                >
-                  {/* Base hairline track */}
-                  <line
-                    x1="0"
-                    y1="12"
-                    x2="400"
-                    y2="12"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    className="text-[var(--border-hairline)]"
-                  />
-                  {/* Animated saffron-gold dashed corridor path */}
-                  <line
-                    x1="0"
-                    y1="12"
-                    x2="400"
-                    y2="12"
-                    stroke="url(#corridorGoldGrad)"
-                    strokeWidth="2.5"
-                    strokeDasharray="6 10"
-                    strokeLinecap="round"
-                    className="corridor-dash-flow"
-                  />
-                  <defs>
-                    <linearGradient
-                      id="corridorGoldGrad"
-                      x1="0%"
-                      y1="0%"
-                      x2="100%"
-                      y2="0%"
-                    >
-                      <stop offset="0%" stopColor="#8C2D19" />
-                      <stop offset="50%" stopColor="#E0A444" />
-                      <stop offset="100%" stopColor="#15803D" />
-                    </linearGradient>
-                  </defs>
-                </svg>
-
-                {/* GPU-composited traveling pulse dot along the corridor */}
-                {!prefersReducedMotion && (
-                  <motion.span
-                    className="absolute left-0 top-[7px] h-2.5 w-2.5 rounded-full bg-[#E0A444] shadow-[0_0_10px_rgba(224,164,68,0.85)]"
-                    animate={{
-                      x: ['0%', '3900%'],
-                      opacity: [0, 1, 1, 0],
-                    }}
-                    transition={{
-                      duration: 3.4,
-                      repeat: Infinity,
-                      ease: 'linear',
-                    }}
-                  />
-                )}
+                <motion.div
+                  initial={false}
+                  animate={{ width: `${progressPct}%` }}
+                  transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+                  className="h-full bg-[#8C2D19] dark:bg-[#E4AB4F]"
+                />
               </div>
 
-              <div className="relative z-10 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {corridorStations.map((station, idx) => {
                   const Icon = station.icon;
-                  const isHighlighted = selectedStation === idx;
-                  const isDelivered = station.key === 'DISPATCHED';
+                  const isActive = idx === selectedStation;
+                  const isPassed = idx < selectedStation;
 
                   return (
                     <button
                       key={station.key}
                       type="button"
                       onClick={() => setSelectedStation(idx)}
-                      className={`heritage-card-interactive flex flex-col items-center rounded-2xl border p-3 text-center ${
-                        isHighlighted
-                          ? 'border-[#C88A2E] bg-[var(--bg-raised)] dark:border-[#E0A444]'
-                          : 'border-[var(--border-hairline)] bg-[var(--bg-subtle)]'
+                      className={`group flex flex-col items-start border-t-2 pt-3 text-left transition-colors ${
+                        isActive
+                          ? 'border-[#8C2D19] dark:border-[#E4AB4F]'
+                          : isPassed
+                          ? 'border-[#C88A2E]/70 dark:border-[#E4AB4F]/50'
+                          : 'border-[var(--border-hairline)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      <span
-                        className={`inline-flex h-10 w-10 items-center justify-center rounded-full border ${
-                          isDelivered
-                            ? 'border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[#15803D] dark:text-[#22C55E]'
-                            : isHighlighted
-                            ? 'border-[#C88A2E] bg-[#8C2D19] text-[#FAF8F5] dark:border-[#E0A444] dark:bg-[#B8432A]'
-                            : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[#8C2D19] dark:text-[#E0A444]'
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" strokeWidth={1.9} />
-                      </span>
-
-                      <span className="mt-2 font-mono text-lg font-bold leading-none text-[var(--ink-primary)] tabular-nums">
-                        <AnimatedNumber value={station.count} />
-                      </span>
-                      <span className="mt-1 text-xs font-semibold text-[var(--ink-primary)]">
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <Icon
+                          className={`h-4 w-4 ${
+                            isActive
+                              ? 'text-[#8C2D19] dark:text-[#E4AB4F]'
+                              : 'text-[var(--ink-muted)]'
+                          }`}
+                          strokeWidth={1.9}
+                        />
+                        <span className="font-mono text-sm font-bold text-[var(--ink-primary)]">
+                          <AnimatedNumber value={station.count} />
+                        </span>
+                      </div>
+                      <span className="mt-1.5 font-serif text-sm font-semibold text-[var(--ink-primary)]">
                         {station.label}
                       </span>
-                      <span className="mt-0.5 text-[10px] leading-tight text-[var(--ink-muted)]">
+                      <span className="mt-0.5 text-[11px] leading-tight text-[var(--ink-muted)]">
                         {station.detail}
                       </span>
                     </button>
@@ -401,228 +460,209 @@ export default function HomePage() {
             </div>
           </section>
 
-          {/* 3. Animated 80/10/10 + Buyer-Paid Courier Split Bar */}
-          <section
-            aria-label="80/10/10 Provenance Split and Courier Fee"
-            className="heritage-card rounded-3xl p-5 sm:p-6"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* Section C: Transparent Unit Economics Ledger with Interactive Order Value Slider */}
+          <section aria-label="Transparent Unit Economics Ledger" className="space-y-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E0A444]">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E4AB4F]">
                   Transparent Unit Economics
                 </p>
-                <h2 className="mt-0.5 font-serif text-lg font-semibold text-[var(--ink-primary)]">
-                  80 / 10 / 10 Product Split
+                <h2 className="mt-0.5 font-serif text-xl font-semibold text-[var(--ink-primary)]">
+                  80 / 10 / 10 Product Split + Buyer Courier
                 </h2>
               </div>
 
-              {/* Separate clearly badged Buyer-Paid Inter-Emirate Courier chip */}
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#15803D]/35 bg-[#15803D]/10 px-3 py-1 font-mono text-[11px] font-semibold text-[#15803D] dark:border-[#22C55E]/35 dark:bg-[#22C55E]/15 dark:text-[#4ADE80]">
-                <Truck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.9} />
-                <span>Buyer-Paid Inter-Emirate Courier (AED 25–30)</span>
-              </span>
+              <div className="flex items-center gap-3">
+                <label
+                  htmlFor="order-value-slider"
+                  className="font-mono text-[11px] uppercase tracking-wider text-[var(--ink-secondary)]"
+                >
+                  Order:
+                </label>
+                <span className="provenance-stamp font-mono text-xs font-bold text-[#8C2D19] dark:text-[#E4AB4F]">
+                  AED {sampleOrderAed}
+                </span>
+              </div>
             </div>
 
-            {/* Smooth Framer Motion scaleX horizontal segments */}
-            <div className="mt-4 flex h-3.5 w-full overflow-hidden rounded-full bg-[var(--bg-raised)] p-0.5">
+            {/* Interactive Order Value Slider (AED 100 - 450) */}
+            <div className="space-y-1.5">
+              <input
+                id="order-value-slider"
+                type="range"
+                min={100}
+                max={450}
+                step={10}
+                value={sampleOrderAed}
+                onChange={(e) => setSampleOrderAed(Number(e.target.value))}
+                className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-[var(--border-hairline)] accent-[#8C2D19] dark:accent-[#E4AB4F]"
+              />
+              <div className="flex justify-between font-mono text-[10px] text-[var(--ink-muted)]">
+                <span>AED 100</span>
+                <span>AED 150 (typical jar)</span>
+                <span>AED 300+ (free courier)</span>
+                <span>AED 450</span>
+              </div>
+            </div>
+
+            {/* Hairline Segmented 80/10/10 Bar */}
+            <div className="flex h-2 w-full overflow-hidden rounded-full bg-[var(--bg-raised)]">
               <motion.div
-                key={`split-family-${activeVendor.id}`}
                 initial={prefersReducedMotion ? false : { scaleX: 0 }}
                 animate={{ scaleX: 1 }}
-                transition={{ duration: 0.55, ease: EASE_OUT_EXPO }}
+                transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
                 style={{ width: '80%', transformOrigin: '0% 50%' }}
-                className="h-full rounded-l-full bg-[#8C2D19] dark:bg-[#B8432A]"
-                title="80% Productive Family"
+                className="h-full bg-[#8C2D19] dark:bg-[#B8432A]"
               />
               <motion.div
-                key={`split-runner-${activeVendor.id}`}
                 initial={prefersReducedMotion ? false : { scaleX: 0 }}
                 animate={{ scaleX: 1 }}
-                transition={{
-                  duration: 0.45,
-                  delay: 0.14,
-                  ease: EASE_OUT_EXPO,
-                }}
+                transition={{ duration: 0.45, delay: 0.1, ease: EASE_OUT_EXPO }}
                 style={{ width: '10%', transformOrigin: '0% 50%' }}
-                className="h-full bg-[#C88A2E] dark:bg-[#E0A444]"
-                title="10% Batched Youth Runner"
+                className="h-full bg-[#C88A2E] dark:bg-[#E4AB4F]"
               />
               <motion.div
-                key={`split-ops-${activeVendor.id}`}
                 initial={prefersReducedMotion ? false : { scaleX: 0 }}
                 animate={{ scaleX: 1 }}
-                transition={{
-                  duration: 0.4,
-                  delay: 0.24,
-                  ease: EASE_OUT_EXPO,
-                }}
+                transition={{ duration: 0.4, delay: 0.18, ease: EASE_OUT_EXPO }}
                 style={{ width: '10%', transformOrigin: '0% 50%' }}
-                className="h-full rounded-r-full bg-[#786D62] dark:bg-[#574E46]"
-                title="10% Platform Ops"
+                className="h-full bg-[#574E46] dark:bg-[#786D62]"
               />
             </div>
 
-            <div className="mt-3.5 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-3">
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 sm:flex-col sm:items-start sm:gap-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                  <span className="h-2 w-2 rounded-full bg-[#8C2D19] dark:bg-[#B8432A]" />
+            {/* 4 Open-Air Top-Rule KPI Columns */}
+            <div className="grid grid-cols-2 gap-4 pt-1 sm:grid-cols-4">
+              <div className="border-t-2 border-[#8C2D19] pt-3 dark:border-[#B8432A]">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                   80% Family
-                </span>
-                <span className="font-mono font-semibold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
-                  AED {familyPayoutAed.toLocaleString('en-US')}
-                </span>
+                </p>
+                <p className="mt-1 font-serif text-xl font-bold text-[#8C2D19] dark:text-[#E4AB4F]">
+                  AED {familyShareSim.toFixed(0)}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  Direct to licensed household
+                </p>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 sm:flex-col sm:items-start sm:gap-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                  <span className="h-2 w-2 rounded-full bg-[#C88A2E] dark:bg-[#E0A444]" />
-                  10% Batched Youth Runner
-                </span>
-                <span className="font-mono font-semibold text-[var(--ink-primary)] tabular-nums">
-                  AED {runnerPayoutsAed.toLocaleString('en-US')}
-                </span>
+              <div className="border-t-2 border-[#C88A2E] pt-3 dark:border-[#E4AB4F]">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  10% Youth Runner
+                </p>
+                <p className="mt-1 font-serif text-xl font-bold text-[var(--ink-primary)]">
+                  AED {runnerShareSim.toFixed(0)}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  Batched 6–10 parcels/run
+                </p>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3 py-2 sm:flex-col sm:items-start sm:gap-0.5">
-                <span className="flex items-center gap-1.5 font-medium text-[var(--ink-secondary)]">
-                  <span className="h-2 w-2 rounded-full bg-[#786D62] dark:bg-[#574E46]" />
+              <div className="border-t-2 border-[#574E46] pt-3 dark:border-[#786D62]">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
                   10% Platform Ops
-                </span>
-                <span className="font-mono font-semibold text-[var(--ink-muted)] tabular-nums">
-                  AED {platformPayoutAed.toLocaleString('en-US')}
-                </span>
+                </p>
+                <p className="mt-1 font-serif text-xl font-bold text-[var(--ink-primary)]">
+                  AED {platformGrossSim.toFixed(0)}
+                </p>
+                <p className="mt-0.5 font-mono text-[10px] leading-snug text-[#15803D] dark:text-[#4ADE80]">
+                  Net ~AED {platformNetSim.toFixed(2)} after PSP
+                </p>
+              </div>
+
+              <div className="border-t-2 border-[#15803D] pt-3 dark:border-[#22C55E]">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+                  Buyer Courier
+                </p>
+                <p className="mt-1 font-serif text-xl font-bold text-[#15803D] dark:text-[#4ADE80]">
+                  {buyerCourierFree ? 'FREE' : '+AED 28'}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-[var(--ink-secondary)]">
+                  {buyerCourierFree ? 'Unlocked (≥ AED 300)' : 'Free ≥ AED 300'}
+                </p>
               </div>
             </div>
           </section>
-
-          {/* 4. Editorial Hairline Navigation Rows */}
-          <nav aria-label="Shop menu" className="heritage-card overflow-hidden rounded-3xl">
-            <div className="al-sadu-strip" aria-hidden="true" />
-            <StaggerList className="divide-y divide-[var(--border-hairline)]">
-              {MENU_TILES.map((tile) => {
-                const Icon = tile.icon;
-                const badgeCount =
-                  tile.href === '/orders'
-                    ? activeOrdersCount
-                    : tile.href === '/runners'
-                    ? readyCount
-                    : 0;
-
-                return (
-                  <StaggerItem key={tile.href}>
-                    <Link
-                      href={tile.href}
-                      className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-[var(--bg-subtle)] sm:px-6"
-                    >
-                      <div className="flex min-w-0 items-center gap-3.5">
-                        <span
-                          aria-hidden="true"
-                          className="h-7 w-[2px] shrink-0 bg-[#C88A2E]/60 transition-colors group-hover:bg-[#8C2D19] dark:bg-[#E0A444]/50 dark:group-hover:bg-[#E0A444]"
-                        />
-                        <Icon
-                          className="h-4 w-4 shrink-0 text-[#8C2D19] dark:text-[#E0A444]"
-                          strokeWidth={1.9}
-                        />
-                        <div className="min-w-0">
-                          <p className="font-serif text-[15px] font-semibold leading-snug text-[var(--ink-primary)] sm:text-base">
-                            {tile.title}
-                          </p>
-                          <p className="truncate text-xs text-[var(--ink-secondary)]">
-                            {tile.subtitle}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-2.5">
-                        {badgeCount > 0 && (
-                          <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E0A444]">
-                            {badgeCount} live
-                          </span>
-                        )}
-                        <ArrowRight
-                          className="h-4 w-4 text-[var(--ink-muted)] transition-transform group-hover:translate-x-0.5 group-hover:text-[#8C2D19] dark:group-hover:text-[#E0A444]"
-                          strokeWidth={1.85}
-                        />
-                      </div>
-                    </Link>
-                  </StaggerItem>
-                );
-              })}
-            </StaggerList>
-          </nav>
         </div>
 
-        {/* RIGHT COLUMN (lg:col-span-5): Compact Live Interactive 3D Wallet Pass Preview */}
-        <aside className="space-y-4 lg:sticky lg:top-24 lg:col-span-5">
-          <div className="flex items-center justify-between px-1">
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#C88A2E] dark:text-[#E0A444]">
-              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
-              <span>Interactive Wallet Pass</span>
-            </span>
-            <Link
-              href={localPassHref}
-              className="font-mono text-[11px] font-semibold text-[#8C2D19] underline-offset-4 hover:underline dark:text-[#E0A444]"
+        {/* RIGHT 5 COLS: Dark Espresso Wallet Pass Focal Anchor + Compact Artisan WhatsApp Simulator */}
+        <aside className="space-y-5 lg:sticky lg:top-24 lg:col-span-5">
+          {/* Focal Anchor: 3D Pointer-Tilting Dark Espresso Wallet Pass */}
+          <InteractiveWalletTilt className="rounded-[24px]">
+            <section
+              style={{
+                background:
+                  'linear-gradient(145deg, #211D1A 0%, #151210 60%, #261913 100%)',
+              }}
+              className="overflow-hidden rounded-[24px] border border-[#E4AB4F]/55 text-[#FAF6EE] shadow-2xl ring-1 ring-inset ring-[#E4AB4F]/20"
             >
-              Open Full Pass →
-            </Link>
-          </div>
-
-          <InteractiveWalletTilt className="rounded-[28px]">
-            <section className="overflow-hidden rounded-[28px] border border-[#E0A444]/45 bg-[#1C1917] text-[#FAF8F5] shadow-xl ring-1 ring-inset ring-[#E0A444]/20">
-              {/* Top Al Sadu 4px Woven Heritage Strip */}
-              <div aria-hidden="true" className="al-sadu-strip" />
+              {/* 6px Al Sadu Top Ribbon */}
+              <div aria-hidden="true" className="sadu-ribbon" />
 
               <div className="p-5">
                 {/* Pass Header */}
-                <div className="flex items-center justify-between gap-2.5 border-b border-[#E0A444]/20 pb-3.5">
+                <div className="flex items-center justify-between gap-2.5 border-b border-[#E4AB4F]/20 pb-3.5">
                   <div className="flex items-center gap-2.5">
                     <BrandLogo mode="dark" size="sm" />
                     <div>
-                      <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[#E0A444]">
+                      <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-[#E4AB4F]">
                         Al Dhafra Wallet Pass
                       </p>
-                      <p className="font-serif text-base font-semibold leading-tight text-[#FAF8F5]">
+                      <p className="font-serif text-base font-semibold leading-tight text-[#FAF6EE]">
                         Min Al Dhafra{' '}
                         <span
                           lang="ar"
                           dir="rtl"
-                          className="font-arabic text-xs text-[#E0A444]"
+                          className="font-arabic text-sm text-[#E4AB4F]"
                         >
                           من الظفرة
                         </span>
                       </p>
                     </div>
                   </div>
-                  <span className="provenance-stamp-dark bg-[#141210] text-[10px] font-semibold text-[#E0A444]">
+                  <span className="provenance-stamp-dark bg-[#141210] text-[10px] font-semibold text-[#E4AB4F]">
                     {passSerial}
                   </span>
                 </div>
 
-                {/* Offer & Family Info */}
-                <div className="mt-3.5 rounded-2xl border border-[#E0A444]/30 bg-gradient-to-br from-[#8C2D19]/35 via-[#141210] to-[#141210] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#E0A444]">
-                      10% Off Reorder Pass
-                    </span>
-                    <span className="rounded-full bg-[#E0A444]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E0A444] tabular-nums">
+                {/* Family + 5 Loyalty Stamp Dots */}
+                <div className="mt-3.5 flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#E4AB4F]">
+                      10% Off Post-Festival Reorder
+                    </p>
+                    <p className="mt-0.5 font-serif text-lg font-semibold text-[#FAF6EE]">
+                      {activeVendor.name}
+                    </p>
+                    <p className="text-[11px] text-[#D4CCC4]">
+                      {activeVendor.featuredProduct.name} · AED{' '}
+                      {activeVendor.featuredProduct.priceAed}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-1.5 pt-0.5">
+                    <div className="flex items-center gap-1" aria-label={`${stampDotsFilled} of 5 loyalty stamps`}>
+                      {[1, 2, 3, 4, 5].map((dot) => (
+                        <span
+                          key={dot}
+                          className={`h-2.5 w-2.5 rounded-full border ${
+                            dot <= stampDotsFilled
+                              ? 'border-[#E4AB4F] bg-[#E4AB4F]'
+                              : 'border-[#E4AB4F]/40 bg-transparent'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="font-mono text-[9px] uppercase tracking-wider text-[#B8AFA6]">
                       {liveReorderCount} reorders
                     </span>
                   </div>
-                  <p className="mt-1 font-serif text-base font-semibold text-[#FAF8F5]">
-                    {activeVendor.name}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[#D4CCC4]">
-                    {activeVendor.featuredProduct.name} · AED{' '}
-                    {activeVendor.featuredProduct.priceAed}
-                  </p>
                 </div>
 
-                {/* Live Scannable QR Container */}
-                <div className="mt-4 flex flex-col items-center rounded-2xl border border-[#C88A2E]/40 bg-[#FAF8F5] p-4 text-center text-[#1C1917]">
-                  <div className="rounded-xl border border-[#1C1917]/10 bg-white p-2.5 shadow-sm">
+                {/* Crisp QR Stamp */}
+                <div className="mt-4 flex flex-col items-center rounded-2xl border border-[#E4AB4F]/35 bg-[#FAF6EE] p-4 text-center text-[#1C1917]">
+                  <div className="rounded-lg border border-[#1C1917]/10 bg-white p-2 shadow-sm">
                     <QRCodeSVG
                       value={publicPassUrl}
-                      size={148}
+                      size={138}
                       level="M"
                       bgColor="#ffffff"
                       fgColor="#1C1917"
@@ -631,35 +671,109 @@ export default function HomePage() {
                   <p className="provenance-stamp mt-2.5 bg-white text-[10px] font-semibold text-[#8C2D19]">
                     {passSerial} · {activeVendor.featuredProduct.sku}
                   </p>
-                  <p className="mt-0.5 text-[10px] text-[#574E46]">
-                    Scan or tap to reorder · {formattedWhatsApp}
+                  <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#574E46]">
+                    UNSIGNED PREVIEW · WEB PASS LIVE
                   </p>
                 </div>
 
-                {/* 1-Tap WhatsApp Reorder + Full Pass Link */}
-                <div className="mt-4 space-y-2">
+                {/* Actions */}
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                   <a
                     href={whatsappReorderUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mad-btn mad-btn-whatsapp min-h-[46px] w-full rounded-xl px-4 text-xs sm:text-sm"
+                    className="mad-btn mad-btn-whatsapp min-h-[44px] flex-1 rounded-xl px-3 text-xs"
                   >
                     <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={2} />
-                    <span>1-Tap WhatsApp Reorder</span>
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" strokeWidth={1.8} />
+                    <span>WhatsApp Reorder</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" strokeWidth={1.8} />
                   </a>
-
                   <Link
                     href={localPassHref}
-                    className="mad-btn mad-btn-secondary min-h-[42px] w-full rounded-xl border-[#E0A444]/35 bg-[#29241F] px-4 text-xs text-[#FAF8F5] hover:bg-[#352E28] hover:text-[#FAF8F5]"
+                    className="mad-btn mad-btn-secondary min-h-[44px] rounded-xl border-[#E4AB4F]/40 bg-[#29241F] px-3.5 text-xs text-[#FAF6EE] hover:bg-[#352E28] hover:text-[#FAF6EE]"
                   >
-                    <Smartphone className="h-4 w-4 shrink-0 text-[#E0A444]" strokeWidth={1.9} />
-                    <span>Open Mobile Pass &amp; Stamp ({passSerial})</span>
+                    <Smartphone className="h-4 w-4 shrink-0 text-[#E4AB4F]" strokeWidth={1.9} />
+                    <span>Pass</span>
                   </Link>
                 </div>
               </div>
             </section>
           </InteractiveWalletTilt>
+
+          {/* Compact Artisan WhatsApp Simulator */}
+          <section
+            aria-label="Compact Artisan WhatsApp Simulator"
+            className="border-t border-[var(--border-hairline)] pt-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-muted)]">
+                Artisan WhatsApp Ping · {formattedWhatsApp}
+              </p>
+              <Link
+                href="/whatsapp"
+                className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8C2D19] hover:underline dark:text-[#E4AB4F]"
+              >
+                Full Sim →
+              </Link>
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 text-xs">
+              <div
+                dir="rtl"
+                lang="ar"
+                className="rounded-xl rounded-tr-sm border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 font-arabic text-sm leading-relaxed text-[var(--ink-primary)]"
+              >
+                طلب جديد لـ <strong>{activeVendor.arabicName}</strong> — نصيب
+                الأسرة ٨٠٪ (AED {familyShareSim.toFixed(0)}). اضغط{' '}
+                <span className="font-semibold text-[#15803D] dark:text-[#4ADE80]">
+                  جاهز
+                </span>{' '}
+                لإرسال المندوب.
+              </div>
+
+              <AnimatePresence mode="wait">
+                {simTyping && (
+                  <motion.div
+                    key="typing"
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    className="ml-auto inline-flex items-center gap-1 rounded-xl bg-[#15803D]/15 px-3 py-2"
+                  >
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#15803D] dark:bg-[#4ADE80]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#15803D] [animation-delay:120ms] dark:bg-[#4ADE80]" />
+                    <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#15803D] [animation-delay:240ms] dark:bg-[#4ADE80]" />
+                  </motion.div>
+                )}
+
+                {!simTyping && simReplySent && (
+                  <motion.div
+                    key="reply"
+                    initial={{ opacity: 0, scale: 0.96, y: 6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    dir="rtl"
+                    lang="ar"
+                    className="ml-auto max-w-[90%] rounded-xl rounded-tl-sm bg-[#15803D] px-3 py-2 font-arabic text-sm text-white"
+                  >
+                    جاهز ✓ — تم إشعار مندوب شباب الظفرة للاستلام اليومي.
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <button
+                type="button"
+                onClick={handleArtisanReadySim}
+                disabled={simTyping}
+                className="mad-btn mad-btn-whatsapp min-h-[42px] w-full rounded-xl px-4 text-xs"
+              >
+                <span dir="rtl" lang="ar" className="font-arabic text-sm">
+                  [جاهز / Ready]
+                </span>
+                <span>— Dispatch Youth Runner</span>
+              </button>
+            </div>
+          </section>
         </aside>
       </div>
     </div>

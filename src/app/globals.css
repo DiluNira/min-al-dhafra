@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  --bg-ground: #FAF8F5;
+  --bg-ground: #F6F1E7;
   --bg-surface: #FFFFFF;
   --bg-raised: #F3EDE3;
   --bg-subtle: #F7F3EC;
@@ -28,7 +28,7 @@
 }
 
 .dark {
-  --bg-ground: #141210;
+  --bg-ground: #13110F;
   --bg-surface: #1E1B18;
   --bg-raised: #29241F;
   --bg-subtle: #191613;
@@ -41,7 +41,7 @@
   --accent-terracotta: #B8432A;
   --accent-terracotta-deep: #9B3620;
   --accent-terracotta-hover: #CE5238;
-  --accent-gold: #E0A444;
+  --accent-gold: #E4AB4F;
   --accent-gold-soft: rgba(224, 164, 68, 0.14);
   --status-ok: #16A34A;
   --status-ok-deep: #15803D;
@@ -425,3 +425,27 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Tactile 3% SVG feTurbulence limestone paper grain (light mode) */
+.paper-grain {
+  background-color: var(--bg-ground);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.03'/%3E%3C/svg%3E");
+}
+
+.dark .paper-grain {
+  background-image: none;
+}
+
+/* 6px Al Sadu geometric woven ribbon */
+.sadu-ribbon {
+  height: 6px;
+  width: 100%;
+  background-repeat: repeat-x;
+  background-size: 36px 6px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='6' viewBox='0 0 36 6'%3E%3Crect width='36' height='6' fill='%238C2D19'/%3E%3Cpolygon points='0,6 6,0 12,6' fill='%23C88A2E'/%3E%3Cpolygon points='3,6 6,3 9,6' fill='%231C1917'/%3E%3Cpolygon points='12,6 18,0 24,6' fill='%23FAF6EE'/%3E%3Cpolygon points='15,6 18,3 21,6' fill='%238C2D19'/%3E%3Cpolygon points='24,6 30,0 36,6' fill='%23C88A2E'/%3E%3Cpolygon points='27,6 30,3 33,6' fill='%231C1917'/%3E%3C/svg%3E");
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+

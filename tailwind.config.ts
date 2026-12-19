@@ -11,8 +11,8 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        sandstone: '#FAF8F5',
-        obsidian: '#141210',
+        sandstone: '#F6F1E7',
+        obsidian: '#13110F',
         obsidianCard: '#1E1B18',
         terracotta: {
           DEFAULT: '#8C2D19',
@@ -21,7 +21,7 @@ const config: Config = {
         },
         saffron: {
           DEFAULT: '#C88A2E',
-          bright: '#E0A444',
+          bright: '#E4AB4F',
         },
         espresso: '#1C1917',
         warmStone: '#B8AFA6',
@@ -31,10 +31,10 @@ const config: Config = {
         },
       },
       fontFamily: {
-        serif: ['var(--font-playfair)', 'Georgia', 'serif'],
-        sans: ['var(--font-jakarta)', 'system-ui', 'sans-serif'],
-        mono: ['var(--font-plex-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
-        arabic: ['var(--font-cairo)', 'system-ui', 'sans-serif'],
+        serif: ['var(--font-editorial)', 'Georgia', 'serif'],
+        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        mono: ['var(--font-mono-tech)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        arabic: ['var(--font-arabic)', 'Georgia', 'serif'],
       },
     },
   },

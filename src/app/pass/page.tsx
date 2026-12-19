@@ -469,9 +469,9 @@ function MobileWalletPassInner() {
 
       {/* Authentic Apple Wallet Coupon Pass Card with pointer-reactive 3D tilt & saffron-gold foil shimmer */}
       <InteractiveWalletTilt className="rounded-[28px]">
-      <section className="overflow-hidden rounded-[28px] border border-[#E0A444]/45 bg-[#1C1917] text-[#FAF8F5] shadow-xl ring-1 ring-inset ring-[#E0A444]/20">
+      <section style={{ background: "linear-gradient(145deg, #211D1A 0%, #151210 60%, #261913 100%)" }} className="overflow-hidden rounded-[28px] border border-[#E4AB4F]/55 text-[#FAF6EE] shadow-xl ring-1 ring-inset ring-[#E4AB4F]/20">
         {/* Top Al Sadu 4px Woven Heritage Strip */}
-        <div aria-hidden="true" className="al-sadu-strip" />
+        <div aria-hidden="true" className="sadu-ribbon" />
 
         <div className="p-5 sm:p-6">
           {/* Pass Top Bar */}
