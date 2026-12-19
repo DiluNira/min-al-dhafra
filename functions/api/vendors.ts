@@ -1,4 +1,4 @@
-import { getSessionFromRequest, hasValidBearerAuth, isAuthenticatedOrBearer } from '../_lib/auth';
+import { getSessionFromRequest, hasValidBearerAuth, type SessionUser } from '../_lib/auth';
 import {
   getAdminWhatsAppNumber,
   getDb,
@@ -44,6 +44,20 @@ function serializeVendor<T extends { whatsapp_number?: string }>(
     ...row,
     whatsapp_number: maskPhone(row.whatsapp_number ?? ''),
   };
+}
+
+function canMutateVendor(
+  hasBearer: boolean,
+  session: SessionUser | null,
+  vendorId: string,
+  existingOwnerUserId?: string | null
+): boolean {
+  if (hasBearer) return true;
+  if (!session) return false;
+  if (session.role === 'admin') return true;
+  if (existingOwnerUserId && existingOwnerUserId === session.id) return true;
+  if (session.vendorId && session.vendorId === vendorId) return true;
+  return false;
 }
 
 export async function onRequestOptions(context?: PagesContext): Promise<Response> {
@@ -179,11 +193,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
 
 export async function onRequestPost(context: PagesContext): Promise<Response> {
   try {
-    const authorized = await isAuthenticatedOrBearer(
-      context.request,
-      context.env
-    );
-    if (!authorized) {
+    const session = await getSessionFromRequest(context.request, context.env);
+    const hasBearer = hasValidBearerAuth(context.request, context.env);
+    if (!hasBearer && !session) {
       return jsonResponse(
         { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
         401,
@@ -243,22 +255,40 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       body.dataSource ?? body.data_source,
       'real'
     );
+    const ownerUserId = session?.id ?? null;
 
     const sql = getDb(context.env);
     if (sql) {
-      const inserted = await sql`
-        INSERT INTO vendors (id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source)
-        VALUES (${id}, ${name}, ${arabicName}, ${category}, ${location}, ${whatsappNumber}, ${jarSku}, ${passPrefix}, ${dataSource})
-        ON CONFLICT (id) DO UPDATE SET
-          name = EXCLUDED.name,
-          arabic_name = EXCLUDED.arabic_name,
-          category = EXCLUDED.category,
-          location = EXCLUDED.location,
-          whatsapp_number = EXCLUDED.whatsapp_number,
-          jar_sku = EXCLUDED.jar_sku,
-          pass_prefix = EXCLUDED.pass_prefix
-        RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
-      `;
+      let inserted: unknown[];
+      try {
+        inserted = await sql`
+          INSERT INTO vendors (id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, owner_user_id)
+          VALUES (${id}, ${name}, ${arabicName}, ${category}, ${location}, ${whatsappNumber}, ${jarSku}, ${passPrefix}, ${dataSource}, ${ownerUserId})
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            arabic_name = EXCLUDED.arabic_name,
+            category = EXCLUDED.category,
+            location = EXCLUDED.location,
+            whatsapp_number = EXCLUDED.whatsapp_number,
+            jar_sku = EXCLUDED.jar_sku,
+            pass_prefix = EXCLUDED.pass_prefix
+          RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, owner_user_id, created_at
+        `;
+      } catch {
+        inserted = await sql`
+          INSERT INTO vendors (id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source)
+          VALUES (${id}, ${name}, ${arabicName}, ${category}, ${location}, ${whatsappNumber}, ${jarSku}, ${passPrefix}, ${dataSource})
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            arabic_name = EXCLUDED.arabic_name,
+            category = EXCLUDED.category,
+            location = EXCLUDED.location,
+            whatsapp_number = EXCLUDED.whatsapp_number,
+            jar_sku = EXCLUDED.jar_sku,
+            pass_prefix = EXCLUDED.pass_prefix
+          RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
+        `;
+      }
 
       return jsonResponse(
         {
@@ -283,6 +313,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       jar_sku: jarSku,
       pass_prefix: passPrefix,
       data_source: dataSource,
+      in_stock: true,
+      owner_user_id: ownerUserId,
       created_at: new Date().toISOString(),
     };
 
@@ -312,7 +344,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 }
-
 
 export async function onRequestPatch(context: PagesContext): Promise<Response> {
   try {
@@ -350,33 +381,46 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
       );
     }
 
-    if (
-      !hasBearer &&
-      session &&
-      session.role === 'vendor' &&
-      session.vendorId &&
-      session.vendorId !== id
-    ) {
-      return jsonResponse(
-        { error: 'Forbidden: you can only update stock for your own shop.' },
-        403,
-        undefined,
-        context.request
-      );
-    }
-
     const sql = getDb(context.env);
     if (sql) {
+      let existingRows: Array<{ id: string; owner_user_id?: string | null }>;
+      try {
+        existingRows = (await sql`
+          SELECT id, owner_user_id
+          FROM vendors
+          WHERE id = ${id}
+          LIMIT 1
+        `) as Array<{ id: string; owner_user_id?: string | null }>;
+      } catch {
+        existingRows = (await sql`
+          SELECT id
+          FROM vendors
+          WHERE id = ${id}
+          LIMIT 1
+        `) as Array<{ id: string }>;
+      }
+
+      if (existingRows.length === 0) {
+        return jsonResponse({ error: 'Vendor not found.' }, 404, undefined, context.request);
+      }
+
+      const existingVendor = existingRows[0];
+      if (!canMutateVendor(hasBearer, session, id, existingVendor.owner_user_id)) {
+        return jsonResponse(
+          { error: 'Forbidden: you can only update your own shop.' },
+          403,
+          undefined,
+          context.request
+        );
+      }
+
       try {
         const updated = await sql`
           UPDATE vendors
           SET in_stock = ${inStock}
           WHERE id = ${id}
-          RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, created_at
+          RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, owner_user_id, created_at
         `;
-        if (updated.length === 0) {
-          return jsonResponse({ error: 'Vendor not found.' }, 404, undefined, context.request);
-        }
         return jsonResponse(
           { ok: true, database: 'neon_live', vendor: updated[0] },
           200,
@@ -384,7 +428,6 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
           context.request
         );
       } catch {
-        // Column may not exist yet on unmigrated DB
         return jsonResponse(
           { ok: true, database: 'neon_live', vendor: { id, in_stock: inStock } },
           200,
@@ -399,6 +442,16 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
     if (!target) {
       return jsonResponse({ error: 'Vendor not found.' }, 404, undefined, context.request);
     }
+
+    if (!canMutateVendor(hasBearer, session, id, target.owner_user_id)) {
+      return jsonResponse(
+        { error: 'Forbidden: you can only update your own shop.' },
+        403,
+        undefined,
+        context.request
+      );
+    }
+
     target.in_stock = inStock;
     return jsonResponse(
       { ok: true, database: 'demo_fallback', vendor: target },
@@ -413,11 +466,9 @@ export async function onRequestPatch(context: PagesContext): Promise<Response> {
 
 export async function onRequestDelete(context: PagesContext): Promise<Response> {
   try {
-    const authorized = await isAuthenticatedOrBearer(
-      context.request,
-      context.env
-    );
-    if (!authorized) {
+    const session = await getSessionFromRequest(context.request, context.env);
+    const hasBearer = hasValidBearerAuth(context.request, context.env);
+    if (!hasBearer && !session) {
       return jsonResponse(
         { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
         401,
@@ -427,7 +478,7 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
     }
 
     const url = new URL(context.request.url);
-    const id = sanitizeIdentifier(url.searchParams.get('id'), '', 48);
+    const id = sanitizeIdentifier(url.searchParams.get('id'), '', 48).toLowerCase();
     if (!id) {
       return jsonResponse(
         { error: 'Vendor id query parameter is required.' },
@@ -439,13 +490,24 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
 
     const sql = getDb(context.env);
     if (sql) {
-      const deleted = (await sql`
-        DELETE FROM vendors
-        WHERE id = ${id}
-        RETURNING id
-      `) as Array<{ id: string }>;
+      let existingRows: Array<{ id: string; owner_user_id?: string | null }>;
+      try {
+        existingRows = (await sql`
+          SELECT id, owner_user_id
+          FROM vendors
+          WHERE id = ${id}
+          LIMIT 1
+        `) as Array<{ id: string; owner_user_id?: string | null }>;
+      } catch {
+        existingRows = (await sql`
+          SELECT id
+          FROM vendors
+          WHERE id = ${id}
+          LIMIT 1
+        `) as Array<{ id: string }>;
+      }
 
-      if (deleted.length === 0) {
+      if (existingRows.length === 0) {
         return jsonResponse(
           { error: 'Vendor not found.' },
           404,
@@ -453,6 +515,21 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
           context.request
         );
       }
+
+      const existingVendor = existingRows[0];
+      if (!canMutateVendor(hasBearer, session, id, existingVendor.owner_user_id)) {
+        return jsonResponse(
+          { error: 'Forbidden: you can only delete your own shop.' },
+          403,
+          undefined,
+          context.request
+        );
+      }
+
+      await sql`
+        DELETE FROM vendors
+        WHERE id = ${id}
+      `;
 
       return jsonResponse(
         { ok: true, database: 'neon_live', deletedId: id },
@@ -472,6 +549,16 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
         context.request
       );
     }
+
+    if (!canMutateVendor(hasBearer, session, id, demoVendors[idx].owner_user_id)) {
+      return jsonResponse(
+        { error: 'Forbidden: you can only delete your own shop.' },
+        403,
+        undefined,
+        context.request
+      );
+    }
+
     demoVendors.splice(idx, 1);
 
     return jsonResponse(
