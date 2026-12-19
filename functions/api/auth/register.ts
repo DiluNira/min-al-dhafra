@@ -20,6 +20,7 @@ import {
   sanitizeText,
   type PagesContext,
 } from '../../_lib/db';
+import { verifyHumanChallenge } from './challenge';
 
 interface RegisterPayload {
   name?: string;
@@ -32,6 +33,10 @@ interface RegisterPayload {
   vendor_id?: string;
   inviteCode?: string;
   invite_code?: string;
+  challengeToken?: string;
+  challengeAnswer?: string | number;
+  acceptedPrivacy?: boolean;
+  website?: string;
 }
 
 function normalizeEmail(input: unknown): string {
@@ -85,31 +90,51 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
     const body = parsed.data;
 
-    // Invite-only gate: allow either an authenticated admin OR a valid INVITE_CODE secret
+    // Anti-bot & consent gate: allow admin, valid INVITE_CODE, OR verified human + Privacy Policy consent
     const caller = await getSessionFromRequest(context.request, context.env);
     const isAdminCaller = caller?.role === 'admin';
+    const configuredInvite = (context.env?.INVITE_CODE ?? '').trim();
+    const providedInvite = sanitizeText(
+      body.inviteCode ?? body.invite_code,
+      128
+    );
+    const hasValidInvite = Boolean(
+      configuredInvite &&
+        providedInvite &&
+        timingSafeEqual(providedInvite, configuredInvite)
+    );
 
-    if (!isAdminCaller) {
-      const configuredInvite = (context.env?.INVITE_CODE ?? '').trim();
-      if (!configuredInvite) {
+    if (!isAdminCaller && !hasValidInvite) {
+      if (typeof body.website === 'string' && body.website.trim().length > 0) {
         return jsonResponse(
-          {
-            error:
-              'Account registration is invite-only. Ask an administrator for an invite code.',
-          },
+          { error: 'Automated submission rejected.' },
           403,
           undefined,
           context.request
         );
       }
-      const providedInvite = sanitizeText(
-        body.inviteCode ?? body.invite_code,
-        128
+
+      const humanCheck = await verifyHumanChallenge(
+        body.challengeToken,
+        body.challengeAnswer,
+        context.env
       );
-      if (!providedInvite || !timingSafeEqual(providedInvite, configuredInvite)) {
+      if (!humanCheck.ok) {
         return jsonResponse(
-          { error: 'Invalid or missing invite code.' },
+          { error: humanCheck.reason ?? 'Please complete the human verification check.' },
           403,
+          undefined,
+          context.request
+        );
+      }
+
+      if (body.acceptedPrivacy !== true) {
+        return jsonResponse(
+          {
+            error:
+              'Please review and accept the Privacy Policy before creating an account.',
+          },
+          400,
           undefined,
           context.request
         );

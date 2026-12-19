@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -10,6 +10,7 @@ import {
   LogOut,
   Mail,
   Phone,
+  RefreshCw,
   ShieldCheck,
   UserPlus,
 } from 'lucide-react';
@@ -28,29 +29,83 @@ export default function LoginPage() {
   const [credentialMode, setCredentialMode] = useState<CredentialMode>('phone');
 
   const [name, setName] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'vendor' | 'runner' | 'admin'>('vendor');
+  const [role, setRole] = useState<'vendor' | 'runner'>('vendor');
   const [vendorId, setVendorId] = useState(vendors[0]?.id ?? 'umm-saeed');
+
+  // Human verification & legal consent state
+  const [challengePrompt, setChallengePrompt] = useState<string>('');
+  const [challengeToken, setChallengeToken] = useState<string>('');
+  const [challengeAnswer, setChallengeAnswer] = useState<string>('');
+  const [loadingChallenge, setLoadingChallenge] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  const loadHumanChallenge = useCallback(async () => {
+    setLoadingChallenge(true);
+    setChallengeAnswer('');
+    try {
+      const res = await fetch('/api/auth/challenge', { cache: 'no-store' });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        prompt?: string;
+        challengeToken?: string;
+      };
+      if (res.ok && data.ok && data.prompt && data.challengeToken) {
+        setChallengePrompt(data.prompt);
+        setChallengeToken(data.challengeToken);
+      } else {
+        setChallengePrompt('');
+        setChallengeToken('');
+      }
+    } catch {
+      setChallengePrompt('');
+      setChallengeToken('');
+    } finally {
+      setLoadingChallenge(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authMode === 'register' && !challengeToken) {
+      void loadHumanChallenge();
+    }
+  }, [authMode, challengeToken, loadHumanChallenge]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    if (authMode === 'register') {
+      if (!acceptedPrivacy) {
+        setErrorMsg(
+          'Please review and accept the Privacy Policy before creating an account.'
+        );
+        return;
+      }
+      if (!challengeToken || !challengeAnswer.trim()) {
+        setErrorMsg(
+          'Please solve the human verification question to confirm you are a real person.'
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     try {
       const endpoint =
         authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
 
-      const payload: Record<string, string> =
+      const payload: Record<string, string | boolean> =
         credentialMode === 'phone'
           ? { phone: phone.trim(), pin: pin.trim() }
           : { email: email.trim(), password: password.trim() };
@@ -59,7 +114,10 @@ export default function LoginPage() {
         payload.name = name.trim() || 'Al Dhafra Artisan';
         payload.role = role;
         payload.vendorId = vendorId;
-        payload.inviteCode = inviteCode.trim();
+        payload.challengeToken = challengeToken;
+        payload.challengeAnswer = challengeAnswer.trim();
+        payload.acceptedPrivacy = acceptedPrivacy;
+        payload.website = honeypot;
       }
 
       const res = await fetch(endpoint, {
@@ -79,6 +137,9 @@ export default function LoginPage() {
         setErrorMsg(
           data.error || 'Could not complete sign in. Please check your details.'
         );
+        if (authMode === 'register') {
+          void loadHumanChallenge();
+        }
         setSubmitting(false);
         return;
       }
@@ -196,6 +257,7 @@ export default function LoginPage() {
               onClick={() => {
                 setAuthMode('register');
                 setErrorMsg(null);
+                void loadHumanChallenge();
               }}
               className={`mad-btn h-11 rounded-lg text-sm ${
                 authMode === 'register' ? 'mad-btn-primary' : 'mad-btn-ghost'
@@ -233,7 +295,6 @@ export default function LoginPage() {
               <span>Email + Password</span>
             </button>
           </div>
-
 
           {/* Quick Multi-Tenant Demo Account Switcher */}
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
@@ -287,6 +348,23 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Invisible anti-bot honeypot field */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed -left-[9999px] top-0 h-0 w-0 overflow-hidden opacity-0"
+            >
+              <label htmlFor="mad-website-hp">Website</label>
+              <input
+                id="mad-website-hp"
+                name="website"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                value={honeypot}
+                onChange={(e) => setHoneypot(e.target.value)}
+              />
+            </div>
+
             {authMode === 'register' && (
               <div>
                 <label
@@ -395,71 +473,117 @@ export default function LoginPage() {
               </>
             )}
 
-              {authMode === 'register' && (
-                <div>
-                  <label
-                    htmlFor="mad-auth-invite-code"
-                    className="mb-1 block text-xs font-medium text-[var(--ink-secondary)]"
-                  >
-                    Invite Code
-                  </label>
-                  <input
-                    id="mad-auth-invite-code"
-                    type="text"
-                    required
-                    autoComplete="off"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="Enter pilot invite code"
-                    className="min-h-[48px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:border-[#C88A2E] focus:outline-none"
-                  />
-                </div>
-              )}
-
             {authMode === 'register' && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="auth-role"
-                    className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
-                  >
-                    Role
-                  </label>
-                  <select
-                    id="auth-role"
-                    value={role}
-                    onChange={(e) =>
-                      setRole(e.target.value as 'vendor' | 'runner' | 'admin')
-                    }
-                    className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
-                  >
-                    <option value="vendor">Family Artisan</option>
-                    <option value="runner">Youth Runner</option>
-                    <option value="admin">Ops Admin</option>
-                  </select>
+              <>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="auth-role"
+                      className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
+                    >
+                      Role
+                    </label>
+                    <select
+                      id="auth-role"
+                      value={role}
+                      onChange={(e) =>
+                        setRole(e.target.value as 'vendor' | 'runner')
+                      }
+                      className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+                    >
+                      <option value="vendor">Family Artisan</option>
+                      <option value="runner">Youth Runner</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="auth-vendor"
+                      className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
+                    >
+                      Family Shop
+                    </label>
+                    <select
+                      id="auth-vendor"
+                      value={vendorId}
+                      onChange={(e) => setVendorId(e.target.value)}
+                      className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+                    >
+                      {vendors.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="auth-vendor"
-                    className="mb-1.5 block text-sm font-medium text-[var(--ink-secondary)]"
-                  >
-                    Family Shop
-                  </label>
-                  <select
-                    id="auth-vendor"
-                    value={vendorId}
-                    onChange={(e) => setVendorId(e.target.value)}
-                    className="min-h-[52px] w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3.5 text-base text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
-                  >
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.name}
-                      </option>
-                    ))}
-                  </select>
+                {/* Human Verification (Anti-Bot) Challenge */}
+                <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
+                      <ShieldCheck className="h-4 w-4 text-[#15803D] dark:text-[#4ADE80]" />
+                      <span>Human Verification</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void loadHumanChallenge()}
+                      disabled={loadingChallenge}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#8C2D19] hover:underline dark:text-[#E0A444]"
+                    >
+                      <RefreshCw
+                        className={`h-3 w-3 ${loadingChallenge ? 'animate-spin' : ''}`}
+                      />
+                      <span>New question</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label
+                      htmlFor="mad-human-answer"
+                      className="font-mono text-sm font-semibold text-[var(--ink-primary)] shrink-0"
+                    >
+                      {loadingChallenge
+                        ? 'Loading check…'
+                        : challengePrompt || 'Tap "New question"'}
+                    </label>
+                    <input
+                      id="mad-human-answer"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
+                      autoComplete="off"
+                      value={challengeAnswer}
+                      onChange={(e) =>
+                        setChallengeAnswer(e.target.value.replace(/[^\d-]/g, ''))
+                      }
+                      placeholder="Answer"
+                      className="min-h-[44px] w-24 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-base font-semibold text-[var(--ink-primary)] focus:border-[#C88A2E] focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
+
+                {/* Mandatory Privacy Policy Consent Checkbox */}
+                <label className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--ink-secondary)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={acceptedPrivacy}
+                    onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-[var(--border-strong)] accent-[#8C2D19]"
+                  />
+                  <span>
+                    I confirm I am a real person and agree to the{' '}
+                    <Link
+                      href="/privacy"
+                      className="font-semibold text-[#8C2D19] underline underline-offset-2 dark:text-[#E0A444]"
+                    >
+                      Privacy Policy
+                    </Link>{' '}
+                    (UAE PDPL data protection notice).
+                  </span>
+                </label>
+              </>
             )}
 
             {errorMsg && (
@@ -490,7 +614,7 @@ export default function LoginPage() {
                   ? 'Please wait…'
                   : authMode === 'login'
                   ? 'Sign In'
-                  : 'Create Account'}
+                  : 'Verify & Create Account'}
               </span>
               <ArrowRight className="h-4 w-4" strokeWidth={1.8} />
             </button>
@@ -498,10 +622,17 @@ export default function LoginPage() {
         </section>
       )}
 
-      <div className="text-center">
+      <div className="flex items-center justify-center gap-4 text-xs font-medium text-[var(--ink-muted)]">
+        <Link
+          href="/privacy"
+          className="underline-offset-4 transition-colors hover:text-[var(--ink-primary)] hover:underline"
+        >
+          Privacy Policy
+        </Link>
+        <span aria-hidden="true">·</span>
         <Link
           href="/setup"
-          className="text-xs font-medium text-[var(--ink-muted)] underline-offset-4 transition-colors hover:text-[var(--ink-primary)] hover:underline"
+          className="underline-offset-4 transition-colors hover:text-[var(--ink-primary)] hover:underline"
         >
           Team Database Setup
         </Link>
