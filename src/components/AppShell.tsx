@@ -22,7 +22,7 @@ function ShellInner({ children }: { children: React.ReactNode }) {
   const isHome = pathname === '/';
 
   return (
-    <div className="flex min-h-screen flex-col bg-transparent text-[var(--ink-primary)]">
+    <div className="relative z-10 flex min-h-screen flex-col bg-transparent text-[var(--ink-primary)]">
       <CinematicLoader />
       <DashboardHeader />
       <div aria-hidden="true" className="sadu-ribbon shrink-0" />

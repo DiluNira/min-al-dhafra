@@ -71,7 +71,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${playfair.variable} ${amiri.variable} ${jetbrainsMono.variable} ${inter.variable}`}
+      className={`paper-grain ${playfair.variable} ${amiri.variable} ${jetbrainsMono.variable} ${inter.variable}`}
     >
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
@@ -88,7 +88,7 @@ export default function RootLayout({
         <meta name="theme-color" content="#1C1917" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="paper-grain relative min-h-screen font-sans text-[var(--ink-primary)] antialiased">
+      <body className="relative min-h-screen bg-transparent font-sans text-[var(--ink-primary)] antialiased">
         <AnimatedDunesBackdrop />
         <AppShell>{children}</AppShell>
       </body>
