@@ -2,14 +2,28 @@
 
 Built by **Team 404: Footprint Not Found** for **Tatweer Hackathon Edition 2** (Al Dhafra, UAE, Track 2: Community).
 
-Min Al Dhafra is a zero-app QR-to-WhatsApp and Mobile Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
+Min Al Dhafra is a prototype of a zero-app QR-to-WhatsApp and mobile-pass reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and an operations dashboard.
 
-**For judges:** start with [JUDGES.md](JUDGES.md) (what is real vs simulated, how it works, how to run it).  
-**Demo video:** (link added before the deadline)
+- **Live site (Cloudflare Pages):** https://min-al-dhafra.pages.dev
+- **Demo video:** https://youtu.be/PR4ZWJt9X-c
+- **For judges:** start with [JUDGES.md](JUDGES.md) (what is real vs simulated, how it works, how to run it).
+
+## How to try it
+
+1. Open https://min-al-dhafra.pages.dev. The site opens straight into a **read-only demo mode**, so no account is needed to look around.
+2. **Home:** click through the five shop tabs. Each shop has its own QR code that opens a WhatsApp reorder, and a pass preview.
+3. **QR & Pass:** see a shop's QR pass preview.
+4. **Orders:** tick **Show Concept Reviewers / Test Data** to load the simulated sample orders, then press **Mark Ready** on a new order.
+5. **Runners:** press **Mark Picked Up** to see an order leave the pickup list.
+6. **Earnings:** read the 80 / 10 / 10 split and move the slider to test a different order value.
+7. **WhatsApp:** see the three message flows (festival QR scan, 30-day reorder, runner pickup). These run in a built-in simulator, and no live WhatsApp number is connected.
+8. To try your own shop, open the person icon at the top right and use **Create Account** (answer the short maths question and accept the privacy notice), choose **Family Artisan**, then sign in. A signed-in family account sees only its own shop.
+
+A short screen-recorded walkthrough is linked at the top of this page.
 
 ## Changes since Milestone 3
 
-Based on feedback from our two outside concept reviewers (`Endrum Weave` and `Zehras Collection` — stored as `vendors` with `data_source = 'real'`, while test pass `PASS-ZC-001` is stored as `data_source = 'test'` and hidden by default unless `?includeTest=1` is passed):
+Based on feedback from our two outside concept reviewers (`Endrum Weave` and `Zehras Collection`, stored as `vendors` with `data_source = 'real'`, while test pass `PASS-ZC-001` is stored as `data_source = 'test'` and hidden by default unless `?includeTest=1` is passed):
 
 - Added an in-stock / out-of-stock toggle for products (they asked for out-of-stock updates).
 - Added "Add Company" and multi-tenant accounts, with vendor ownership checks on edit and delete.
@@ -20,71 +34,78 @@ Based on feedback from our two outside concept reviewers (`Endrum Weave` and `Ze
 
 Next steps from their feedback (planned, not built): a product catalogue with images and descriptions, size and colour variations, and fuller vendor order and earnings tracking.
 
-Commits authored as "DiluNira" were made by team member Diluksh Fernando.
+## Team
+
+Diluksh Fernando (team leader), Harishma Kumar, AbdulWahab Khurram and Mohammed Ishtiaq. Commits authored as "DiluNira" were made by Diluksh Fernando. Commits authored as "Ishtiaq" were made by Mohammed Ishtiaq.
 
 ## What is real and what is simulated
-- Working code: the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
-- Simulated: the vendors, orders, runners and WhatsApp messages in the demo are sample data. WhatsApp replies run in a built-in simulator, with no live number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected.
-- Testing so far: no real customer orders have been placed. Two small businesses outside the team reviewed the prototype and gave concept feedback, stored as `data_source = 'real'`. Simulated records are `data_source = 'simulated'`.
-- Not done yet: a field test with real Al Dhafra artisan families.
+
+- **Working code:** the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
+- **Simulated:** the vendors, orders, runners and WhatsApp messages in the demo are sample data. WhatsApp replies run in a built-in simulator, with no live number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected.
+- **Testing so far:** no real customer orders have been placed. Two small businesses outside the team reviewed the prototype and gave concept feedback, stored as `data_source = 'real'`. Simulated records are `data_source = 'simulated'`.
+- **Not done yet:** a field test with real Al Dhafra artisan families.
 
 ## The problem at Liwa International Festival
 
-Liwa International Festival attracts more than 700,000 visitors each season, yet most artisan stalls lose contact with buyers the day the tents close. Elderly families making dukhoon, dates, ghee, sidr honey, and Al Sadu crafts in Mezaira'a, Madinat Zayed, and Liwa Oasis rarely have e-commerce storefronts or accounts with inter-emirate couriers.
+Liwa International Festival draws large crowds of visitors each season, yet most artisan stalls lose contact with buyers the day the tents close. Elderly families making dukhoon, dates, ghee, sidr honey, and Al Sadu crafts in Mezaira'a, Madinat Zayed, and Liwa Oasis rarely have e-commerce storefronts or accounts with inter-emirate couriers.
 
 When a tourist finishes a jar of dukhoon three weeks later in Dubai or Abu Dhabi, there is no simple way to reorder from the same family. Asking elderly artisans to install a vendor app or manage courier waybills fails in practice, and courier drivers do not navigate unmarked rural homesteads for single small parcels.
 
-## How the system works
+## How the system is designed to work
 
-1. **Festival sticker and mobile pass:** Every product jar or craft bag leaves the booth with a scannable QR sticker linked to the vendor's WhatsApp reorder flow, plus a live Mobile Web Pass (with 1-Tap QR WhatsApp Reorder, Save Pass Card PNG, and an Unsigned Preview `.pkpass` generator ready for Apple Pass Type ID signing).
-2. **Tourist 30-day reorder:** The buyer scans the QR code or opens their mobile pass, pays via UAE PSP checkout (no app download or account creation), and sends the reorder trigger.
-3. **Arabic WhatsApp alert for the artisan:** The Cloudflare Pages Function webhook at `/api/whatsapp/webhook` sends a simple Arabic WhatsApp message to the family with their 80% payout amount and a single `[جاهز / Ready]` reply button.
-4. **Local Youth Runner pickup and QC:** Once the artisan taps `[جاهز / Ready]`, a registered local youth runner in Liwa, Mezaira'a, or Madinat Zayed collects batched parcels during a daily pickup window, takes a packaging photo for quality control, and drops them at the regional courier hub.
-5. **Live operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard in real time and tracks the revenue split across the family, runner, and platform.
+Steps marked *(planned)* or *(simulated in the demo)* are not live yet; see "What is real and what is simulated" above.
 
-## Unit economics (Product Split vs. Buyer-Paid Delivery)
+1. **Festival sticker and mobile pass:** Every product jar or craft bag leaves the booth with a scannable QR sticker linked to the vendor's WhatsApp reorder flow, plus a Mobile Web Pass (with 1-tap QR WhatsApp reorder, a Save Pass Card PNG option, and an unsigned preview `.pkpass` generator that would need Apple Pass Type ID signing before real use).
+2. **Tourist 30-day reorder:** The buyer scans the QR code or opens their mobile pass, pays via UAE PSP checkout (no app download or account creation) *(planned: no payment is connected yet)*, and sends the reorder trigger.
+3. **Arabic WhatsApp alert for the artisan:** The Cloudflare Pages Function webhook at `/api/whatsapp/webhook` sends a simple Arabic WhatsApp message to the family with their 80% payout amount and a single `[جاهز / Ready]` reply button *(simulated in the demo: no live WhatsApp number is connected)*.
+4. **Local Youth Runner pickup and QC:** Once the artisan taps `[جاهز / Ready]`, a registered local youth runner in Liwa, Mezaira'a, or Madinat Zayed collects batched parcels during a daily pickup window, takes a packaging photo for quality control, and drops them at the regional courier hub *(planned; the Runners page in the demo uses sample data)*.
+5. **Operations sync:** Every step updates the Next.js Vendor & Youth Ops Dashboard and tracks the revenue split across the family, runner, and platform.
 
-Min Al Dhafra cleanly separates the **Product Revenue Split** from **Buyer-Paid Inter-Emirate Delivery** so courier postage is never deducted from the platform's 10% share.
+## Unit economics (product split vs. buyer-paid delivery)
 
-### 1. Product Revenue Split (Sample AED 150 Reorder)
+Min Al Dhafra separates the **Product Revenue Split** from **Buyer-Paid Inter-Emirate Delivery** so courier postage is never deducted from the platform's 10% share. All figures below are projections, not results from real orders.
 
-| Share | Percentage | Amount (AED 150) | Recipient & Economic Breakdown |
+### 1. Product revenue split (sample AED 150 reorder)
+
+| Share | Percentage | Amount (AED 150) | Recipient and economic breakdown |
 | --- | --- | --- | --- |
-| **Productive Family** | **80%** | **AED 120.00** | Direct to target licensed Al Dhafra *Osar Muntija* household |
+| **Productive Family** | **80%** | **AED 120.00** | Direct to the target licensed Al Dhafra *Osar Muntija* household |
 | **Local Youth Runner** | **10%** | **AED 15.00** | **Batched daily pickup window:** projected 6–10 parcels/run = **AED 90–150/run**, making rural homestead collection economically viable |
-| **Platform Ops** | **10%** | **AED 15.00** | Explicitly itemized: **~AED 5.35** UAE PSP fee (~2.9% + AED 1) + **~AED 0.50** WhatsApp Cloud API utility templates = **projected ~AED 9.15 net contribution margin/order** |
+| **Platform Ops** | **10%** | **AED 15.00** | Itemised: **~AED 5.35** UAE PSP fee (~2.9% + AED 1) + **~AED 0.50** WhatsApp Cloud API utility templates = **projected ~AED 9.15 net contribution margin/order** |
 
-### 2. Inter-Emirate Courier Fee (Buyer-Paid Separately)
+### 2. Inter-emirate courier fee (buyer-paid separately)
 
-- **AED 25–30 at checkout** (or **free above AED 300**) paid directly by the buyer for **Aramex / Emirates Post / Quiqup (planned)** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
+- **AED 25–30 at checkout** (or **free above AED 300**), paid directly by the buyer for **Aramex / Emirates Post / Quiqup (planned)** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
 - Courier shipping is strictly ring-fenced from the AED 15 platform share.
 
-## Why Al Dhafra Families Need This
+## Why Al Dhafra families need this
 
-| Alternative | Why It Falls Short in Al Dhafra |
+| Alternative | Why it falls short in Al Dhafra |
 | --- | --- |
 | **Amazon.ae / Noon / Talabat** | High commissions, English-only seller portals, and no rural homestead pickup from Liwa/Madinat Zayed |
-| **Instagram / WhatsApp DMs** | Buyers lost 3 weeks post-festival, manual IBAN chase, and ad-hoc courier chaos |
-| **Min Al Dhafra** | Zero-app Arabic `[جاهز / Ready]`, **80% direct family payout**, batched Local Youth Runners creating rural youth income, and could complement **Khalifa Fund / Sougha** & **ADAFSA** compliance |
+| **Instagram / WhatsApp DMs** | Buyers lost 3 weeks after the festival, manual IBAN chasing, and ad-hoc courier chaos |
+| **Min Al Dhafra** | Zero-app Arabic `[جاهز / Ready]`, **80% direct family payout**, batched Local Youth Runners creating rural youth income, and could complement **Khalifa Fund / Sougha** and **ADAFSA** compliance |
 
-## UAE Compliance & Scale Path
+## UAE compliance and scale path
 
-- **Licensed Productive Families:** Vendor onboarding targets licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.
-- **Food Safety:** All consumable heritage goods (Khalas dates, Sidr honey, Emirati ghee, bezzer spices) follow **ADAFSA** food-safety compliance, batch labeling, and youth-runner packaging QC photo verification.
-- **Payment Settlement:** Automated 80/10/10 split-settlement is planned to execute through **UAE-licensed PSP rails** (**Stripe Connect / Telr / Network International / Mamo**; no live payment rail is connected yet) so Min Al Dhafra never holds or custodies third-party funds.
+- **Licensed productive families:** Vendor onboarding targets licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.
+- **Food safety:** All consumable heritage goods (Khalas dates, Sidr honey, Emirati ghee, bezzer spices) would follow **ADAFSA** food-safety compliance, batch labelling, and youth-runner packaging QC photo verification.
+- **Payment settlement:** Automated 80/10/10 split settlement is planned to run through **UAE-licensed PSP rails** (**Stripe Connect / Telr / Network International / Mamo**; no live payment rail is connected yet) so Min Al Dhafra never holds or custodies third-party funds.
+- No agency or partner has agreed to anything yet; these are planned routes.
 
-## Architecture & Security
+## Architecture and security
 
 - **Frontend:** Next.js 15 static export (`out/`), Tailwind CSS, Lucide React, Recharts, `qrcode.react`.
 - **Edge API:** Cloudflare Pages Functions (`functions/api/*`) backed by **Neon Serverless Postgres** (`@neondatabase/serverless`) with automatic `demo_fallback` mode when `DATABASE_URL` is unset.
-- **Security Hardening:**
-  - **Fail-closed `AUTH_SECRET`:** When `DATABASE_URL` is configured, `AUTH_SECRET` (>= 32 chars) is mandatory — `/api/auth/login` and `/api/auth/register` return HTTP `500` rather than signing cookies with a fallback string.
-  - **Meta Webhook Verification:** `GET /api/whatsapp/webhook` requires explicit `WHATSAPP_VERIFY_TOKEN` whenever `WHATSAPP_TOKEN` / `WHATSAPP_ACCESS_TOKEN` is configured, and `POST /api/whatsapp/webhook` verifies `X-Hub-Signature-256` HMAC-SHA256 via Web Crypto whenever `WHATSAPP_APP_SECRET` is set. Unauthenticated simulator payloads run in `demoOnly: true` mode and never mutate live DB rows.
-  - **PII Protection & Conflict Safety:** Unauthenticated `GET` responses mask phone numbers and customer names and exclude `data_source = 'test'` records by default (`?includeTest=1` to view). Unauthenticated `POST /api/orders` and `POST /api/passes` return `409 Conflict` instead of overwriting existing IDs or pass codes.
-  - **Strict CORS & CSRF Origin Guard:** Exact allowlist (`https://min-al-dhafra.pages.dev`, `http://localhost:3000`, `http://127.0.0.1:3000`) with `Vary: Origin` and no wildcard `.pages.dev` origin matching.
-- **Honest Architecture Note (Worker Isolate Memory):** In-memory `globalThis` structures in `functions/_middleware.ts` and `functions/api/whatsapp/*` (per-IP sliding-window rate limiters and fallback webhook log buffers) are **best-effort per Cloudflare Worker isolate** and reset on cold starts or across edge PoPs. At production scale, persistent webhook audit logs live in Neon Postgres (`whatsapp_events`) and distributed rate-limit counters move to **Cloudflare KV** or **Cloudflare WAF Rate Limiting Rules**.
+- **Security hardening:**
+  - **Registration protection:** a human-verification (maths) question, a privacy-policy consent step, and rate limiting on registration. Postgres row-level security is enabled on `users`.
+  - **Fail-closed `AUTH_SECRET`:** When `DATABASE_URL` is configured, `AUTH_SECRET` (>= 32 chars) is mandatory; `/api/auth/login` and `/api/auth/register` return HTTP `500` rather than signing cookies with a fallback string.
+  - **Meta webhook verification:** `GET /api/whatsapp/webhook` requires an explicit `WHATSAPP_VERIFY_TOKEN` whenever `WHATSAPP_TOKEN` / `WHATSAPP_ACCESS_TOKEN` is configured, and `POST /api/whatsapp/webhook` verifies `X-Hub-Signature-256` HMAC-SHA256 via Web Crypto whenever `WHATSAPP_APP_SECRET` is set. Unauthenticated simulator payloads run in `demoOnly: true` mode and never change live database rows.
+  - **PII protection and conflict safety:** Unauthenticated `GET` responses mask phone numbers and customer names and exclude `data_source = 'test'` records by default (`?includeTest=1` to view). Unauthenticated `POST /api/orders` and `POST /api/passes` return `409 Conflict` instead of overwriting existing IDs or pass codes.
+  - **Strict CORS and CSRF origin guard:** Exact allowlist (`https://min-al-dhafra.pages.dev`, `http://localhost:3000`, `http://127.0.0.1:3000`) with `Vary: Origin` and no wildcard `.pages.dev` origin matching.
+- **Honest architecture note (Worker isolate memory):** In-memory `globalThis` structures in `functions/_middleware.ts` and `functions/api/whatsapp/*` (per-IP sliding-window rate limiters and fallback webhook log buffers) are **best-effort per Cloudflare Worker isolate** and reset on cold starts or across edge locations. At production scale, persistent webhook audit logs would live in Neon Postgres (`whatsapp_events`) and distributed rate-limit counters would move to **Cloudflare KV** or **Cloudflare WAF Rate Limiting Rules**.
 
-## Local setup & verification
+## Local setup and verification
 
 ```bash
 npm install
@@ -108,7 +129,7 @@ node tests/backend-stress.test.mjs
 - `WHATSAPP_PHONE_NUMBER_ID`: WhatsApp Business phone number ID
 - `WHATSAPP_VERIFY_TOKEN`: Meta webhook verification token (required in production)
 - `WHATSAPP_APP_SECRET`: Meta App Secret for `X-Hub-Signature-256` HMAC verification
-- `ADMIN_WHATSAPP_NUMBER` & `NEXT_PUBLIC_ADMIN_WHATSAPP`: Configurable operations WhatsApp number (defaults to synthetic placeholder `+971 50 000 0000`)
+- `ADMIN_WHATSAPP_NUMBER` and `NEXT_PUBLIC_ADMIN_WHATSAPP`: Configurable operations WhatsApp number (defaults to the synthetic placeholder `+971 50 000 0000`)
 - `INVITE_CODE`: Optional invite code for partner self-registration
 
 ## Deploying to Cloudflare Pages
@@ -118,6 +139,10 @@ This repository ships static frontend assets from `out/` alongside edge **Cloudf
 - **Build command:** `npm run build:pages`
 - **Build output directory:** `out`
 - **Live URL:** `https://min-al-dhafra.pages.dev`
+
+## Demo video
+
+https://youtu.be/PR4ZWJt9X-c
 
 ## License
 
