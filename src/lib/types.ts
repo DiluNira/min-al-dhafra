@@ -92,6 +92,7 @@ export interface VendorProfile {
   baseSettledRunnerAed: number;
   walletPassesSaved: number;
   passId: string;
+  inStock?: boolean;
   weeklyTrend: WeeklyRevenuePoint[];
 }
 

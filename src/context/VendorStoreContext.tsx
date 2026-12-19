@@ -65,6 +65,7 @@ interface ApiVendorRecord {
   jar_sku?: string;
   pass_prefix?: string;
   data_source?: string;
+  in_stock?: boolean;
 }
 
 interface ApiOrderRecord {
@@ -134,6 +135,16 @@ interface VendorStoreValue {
   showTestData: boolean;
   toggleShowTestData: () => void;
   selectVendor: (vendorId: string) => void;
+  toggleVendorStock: (vendorId: string) => Promise<void>;
+  createVendor: (input: {
+    name: string;
+    arabicName?: string;
+    category: string;
+    location: string;
+    whatsappNumber?: string;
+    productName?: string;
+    productPriceAed?: number;
+  }) => Promise<{ ok: boolean; error?: string; localOnly?: boolean }>;
   resetDemo: () => void;
   simulateReorder: () => Promise<void>;
   simulateVendorReady: () => Promise<void>;
@@ -258,6 +269,7 @@ function mergeApiVendors(apiVendors: ApiVendorRecord[]): VendorProfile[] {
         location: row.location || existing.location,
         phone: row.whatsapp_number || existing.phone,
         passId: row.pass_prefix || existing.passId,
+        inStock: typeof row.in_stock === "boolean" ? row.in_stock : (existing.inStock ?? true),
       });
     } else {
       byId.set(row.id, {
@@ -1182,8 +1194,134 @@ export function VendorStoreProvider({
     [activeDemoOrderId, activeVendor, orders, vendors]
   );
 
+  const toggleVendorStock = useCallback(
+    async (vendorId: string) => {
+      const target = vendors.find((v) => v.id === vendorId);
+      const nextStock = !(target?.inStock ?? true);
+      setVendors((prev) =>
+        prev.map((v) => (v.id === vendorId ? { ...v, inStock: nextStock } : v))
+      );
+      try {
+        await fetch('/api/vendors', {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: vendorId, inStock: nextStock }),
+        });
+      } catch {
+        // Optimistic local state stays updated
+      }
+    },
+    [vendors]
+  );
+
+  const createVendor = useCallback(
+    async (input: {
+      name: string;
+      arabicName?: string;
+      category: string;
+      location: string;
+      whatsappNumber?: string;
+      productName?: string;
+      productPriceAed?: number;
+    }): Promise<{ ok: boolean; error?: string; localOnly?: boolean }> => {
+      const cleanName = input.name.trim();
+      if (cleanName.length < 2) {
+        return { ok: false, error: 'Company / shop name is required.' };
+      }
+      const slug =
+        cleanName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 32) || `shop-${Date.now()}`;
+      const newId = `${slug}-${Math.random().toString(36).slice(2, 5)}`;
+      const sku = `LIF-${slug.slice(0, 4).toUpperCase()}-${Math.floor(10 + Math.random() * 89)}`;
+      const passId = `MAD-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const priceAed =
+        typeof input.productPriceAed === 'number' && input.productPriceAed >= 10
+          ? Math.round(input.productPriceAed)
+          : 150;
+
+      const localProfile: VendorProfile = {
+        id: newId,
+        name: cleanName,
+        arabicName: input.arabicName?.trim() || cleanName,
+        location: input.location.trim() || 'Al Dhafra',
+        specialty: input.category.trim() || 'Al Dhafra Heritage Goods',
+        displayLabel: `${cleanName} · ${input.location.trim() || 'Al Dhafra'}`,
+        boothCode: `Liwa Booth ${Math.floor(10 + Math.random() * 80)}`,
+        phone: input.whatsappNumber?.trim() || DEFAULT_ADMIN_WHATSAPP_NUMBER,
+        featuredProduct: {
+          name: input.productName?.trim() || `${cleanName} Signature Pack`,
+          arabicName: input.arabicName?.trim() || cleanName,
+          weight: '250g',
+          priceAed,
+          sku,
+        },
+        baseSettledRevenueAed: 0,
+        baseSettledRunnerAed: 0,
+        walletPassesSaved: 1,
+        passId,
+        inStock: true,
+        weeklyTrend: VENDORS[0].weeklyTrend,
+      };
+
+      if (!currentUser) {
+        setVendors((prev) => [...prev, localProfile]);
+        setSelectedVendorId(localProfile.id);
+        return { ok: true, localOnly: true };
+      }
+
+      try {
+        const res = await fetch('/api/vendors', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: localProfile.id,
+            name: localProfile.name,
+            arabicName: localProfile.arabicName,
+            category: localProfile.specialty,
+            location: localProfile.location,
+            whatsappNumber: localProfile.phone,
+            jarSku: localProfile.featuredProduct.sku,
+            passPrefix: localProfile.passId,
+            dataSource: 'real',
+          }),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          return { ok: false, error: err.error || 'Failed to save company.' };
+        }
+        setVendors((prev) => [...prev, localProfile]);
+        setSelectedVendorId(localProfile.id);
+        return { ok: true, localOnly: false };
+      } catch {
+        setVendors((prev) => [...prev, localProfile]);
+        setSelectedVendorId(localProfile.id);
+        return { ok: true, localOnly: true };
+      }
+    },
+    [currentUser]
+  );
+
+  useEffect(() => {
+    if (currentUser && currentUser.role === 'vendor' && currentUser.vendorId) {
+      setSelectedVendorId(currentUser.vendorId);
+    }
+  }, [currentUser]);
+
+  const visibleVendors = useMemo(() => {
+    if (currentUser && currentUser.role === 'vendor' && currentUser.vendorId) {
+      const scoped = vendors.filter((v) => v.id === currentUser.vendorId);
+      if (scoped.length > 0) return scoped;
+    }
+    return vendors;
+  }, [vendors, currentUser]);
+
   const value: VendorStoreValue = {
-    vendors,
+    vendors: visibleVendors,
     selectedVendorId,
     activeVendor,
     currentUser,
@@ -1221,6 +1359,8 @@ export function VendorStoreProvider({
     showTestData,
     toggleShowTestData,
     selectVendor,
+    toggleVendorStock,
+    createVendor,
     resetDemo,
     simulateReorder,
     simulateVendorReady,

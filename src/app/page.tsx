@@ -11,8 +11,10 @@ import {
   ExternalLink,
   MapPin,
   MessageCircle,
+  Plus,
   QrCode,
   ShieldCheck,
+  X,
   Smartphone,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
@@ -57,6 +59,9 @@ export default function HomePage() {
     vendors,
     selectedVendorId,
     selectVendor,
+    toggleVendorStock,
+    createVendor,
+    currentUser,
     activeVendor,
     vendorOrders,
     familyPayoutAed,
@@ -73,6 +78,15 @@ export default function HomePage() {
   const [selectedStation, setSelectedStation] = useState<number>(1);
   const [simTyping, setSimTyping] = useState(false);
   const [simReplySent, setSimReplySent] = useState(false);
+  const [showAddCompany, setShowAddCompany] = useState(false);
+  const [newCompName, setNewCompName] = useState('');
+  const [newCompAr, setNewCompAr] = useState('');
+  const [newCompCat, setNewCompCat] = useState('Dukhoon & Dates');
+  const [newCompLoc, setNewCompLoc] = useState('Liwa Oasis');
+  const [newCompProduct, setNewCompProduct] = useState('');
+  const [newCompPrice, setNewCompPrice] = useState('150');
+  const [addCompSaving, setAddCompSaving] = useState(false);
+  const [addCompMsg, setAddCompMsg] = useState<string | null>(null);
 
   // Sync live reorder count from /api/passes for the active vendor pass
   useEffect(() => {
@@ -257,7 +271,25 @@ export default function HomePage() {
           })}
         </div>
 
-        <div className="flex items-center gap-2.5 pb-2">
+        <div className="flex flex-wrap items-center gap-2 pb-2">
+          {currentUser && (
+            <span className="rounded-full border border-[#8C2D19]/30 bg-[#8C2D19]/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#8C2D19] dark:border-[#E4AB4F]/35 dark:bg-[#E4AB4F]/15 dark:text-[#E4AB4F]">
+              {currentUser.role === 'admin' ? 'Super Admin · All Companies' : 'Company Owner'}
+            </span>
+          )}
+          {(!currentUser || currentUser.role === 'admin') && (
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddCompany((v) => !v);
+                setAddCompMsg(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-primary)] transition-colors hover:border-[#8C2D19] dark:hover:border-[#E4AB4F]"
+            >
+              {showAddCompany ? <X className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+              <span>{showAddCompany ? 'Close' : 'Add Company'}</span>
+            </button>
+          )}
           <span className="inline-flex items-center gap-1 rounded-sm border border-dashed border-[#8C2D19]/45 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8C2D19] dark:border-[#E4AB4F]/45 dark:text-[#E4AB4F]">
             ZERO-APP · 80/10/10
           </span>
@@ -267,6 +299,118 @@ export default function HomePage() {
           </span>
         </div>
       </div>
+
+      {addCompMsg && (
+        <div className="rounded-xl border border-[#15803D]/30 bg-[#15803D]/10 px-4 py-2.5 text-xs font-medium text-[#15803D] dark:text-[#4ADE80]">
+          {addCompMsg}
+        </div>
+      )}
+
+      {showAddCompany && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setAddCompSaving(true);
+            setAddCompMsg(null);
+            const res = await createVendor({
+              name: newCompName,
+              arabicName: newCompAr,
+              category: newCompCat,
+              location: newCompLoc,
+              productName: newCompProduct,
+              productPriceAed: Number(newCompPrice) || 150,
+            });
+            setAddCompSaving(false);
+            if (!res.ok) {
+              setAddCompMsg(res.error || 'Could not add company.');
+              return;
+            }
+            setAddCompMsg(
+              res.localOnly
+                ? 'Company added in Local Demo Mode (sign in as Super Admin to save to Neon).'
+                : 'New Al Dhafra company saved to Neon Postgres!'
+            );
+            setNewCompName('');
+            setNewCompAr('');
+            setNewCompProduct('');
+            setShowAddCompany(false);
+          }}
+          className="heritage-card rounded-2xl p-4 sm:p-5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-serif text-base font-semibold text-[var(--ink-primary)]">
+              Add Family Company / Shop
+            </h2>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-muted)]">
+              {currentUser ? 'Saves to Neon Postgres' : 'Local Demo Preview'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <input
+              type="text"
+              required
+              value={newCompName}
+              onChange={(e) => setNewCompName(e.target.value)}
+              placeholder="Shop name (e.g. Al Hameli Dates)"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink-primary)]"
+            />
+            <input
+              type="text"
+              value={newCompAr}
+              onChange={(e) => setNewCompAr(e.target.value)}
+              placeholder="Arabic name (optional)"
+              dir="rtl"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 font-arabic text-sm text-[var(--ink-primary)]"
+            />
+            <input
+              type="text"
+              value={newCompLoc}
+              onChange={(e) => setNewCompLoc(e.target.value)}
+              placeholder="Location (Liwa / Madinat Zayed)"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink-primary)]"
+            />
+            <input
+              type="text"
+              value={newCompCat}
+              onChange={(e) => setNewCompCat(e.target.value)}
+              placeholder="Category"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink-primary)]"
+            />
+            <input
+              type="text"
+              value={newCompProduct}
+              onChange={(e) => setNewCompProduct(e.target.value)}
+              placeholder="Signature product (e.g. Khalas 2kg)"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 text-sm text-[var(--ink-primary)]"
+            />
+            <input
+              type="number"
+              min={10}
+              max={5000}
+              value={newCompPrice}
+              onChange={(e) => setNewCompPrice(e.target.value)}
+              placeholder="Price AED"
+              className="min-h-[42px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 font-mono text-sm text-[var(--ink-primary)]"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddCompany(false)}
+              className="mad-btn mad-btn-ghost h-9 px-3 text-xs"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={addCompSaving}
+              className="mad-btn mad-btn-primary h-9 px-4 text-xs"
+            >
+              {addCompSaving ? 'Saving…' : 'Save Company'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* 2. Asymmetric 7/5 Desert Editorial Atelier Grid */}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
@@ -286,9 +430,31 @@ export default function HomePage() {
               <span className="provenance-stamp text-[10px] font-semibold text-[#8C2D19] dark:text-[#E4AB4F]">
                 SKU {activeVendor.featuredProduct.sku}
               </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={activeVendor.inStock !== false}
+                onClick={() => void toggleVendorStock(activeVendor.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors ${
+                  activeVendor.inStock !== false
+                    ? 'border-[#15803D]/35 bg-[#15803D]/10 text-[#15803D] dark:border-[#4ADE80]/35 dark:bg-[#4ADE80]/15 dark:text-[#4ADE80]'
+                    : 'border-[#B91C1C]/40 bg-[#B91C1C]/10 text-[#B91C1C] dark:border-[#F87171]/40 dark:bg-[#F87171]/15 dark:text-[#F87171]'
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    activeVendor.inStock !== false
+                      ? 'bg-[#15803D] dark:bg-[#4ADE80]'
+                      : 'bg-[#B91C1C] dark:bg-[#F87171]'
+                  }`}
+                />
+                <span>
+                  {activeVendor.inStock !== false ? 'In Stock' : 'Out of Stock'}
+                </span>
+              </button>
               <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#15803D] dark:text-[#4ADE80]">
                 <ShieldCheck className="h-3 w-3" strokeWidth={2} />
-                Licensed Osar Muntija · ADAFSA / Mobdea
+                Target Osar Muntija · ADAFSA / Mobdea
               </span>
             </div>
 

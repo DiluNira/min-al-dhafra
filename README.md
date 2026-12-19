@@ -4,6 +4,12 @@ Built by **Team 404: Footprint Not Found** for **Tatweer Hackathon Edition 2** (
 
 Min Al Dhafra is a zero-app QR-to-WhatsApp and Mobile Wallet reorder system for Al Dhafra productive families (*Osar Muntija*), paired with a Local Youth Runner pickup network and a live operations dashboard.
 
+## What is real and what is simulated
+- Working code: the QR pass preview, the order flow, the 80/10/10 split calculation, the WhatsApp webhook handlers and the operations dashboard.
+- Simulated: the vendors, orders, runners and WhatsApp messages in the demo are sample data. WhatsApp replies run in a built-in simulator, with no live number connected. Apple Pay payment and Apple/Google Wallet issuing are not connected.
+- Testing so far: no real customer orders have been placed. Two small businesses outside the team reviewed the prototype and gave concept feedback, stored as `data_source = 'real'`. Simulated records are `data_source = 'simulated'`.
+- Not done yet: a field test with real Al Dhafra artisan families.
+
 ## The problem at Liwa International Festival
 
 Liwa International Festival attracts more than 700,000 visitors each season, yet most artisan stalls lose contact with buyers the day the tents close. Elderly families making dukhoon, dates, ghee, sidr honey, and Al Sadu crafts in Mezaira'a, Madinat Zayed, and Liwa Oasis rarely have e-commerce storefronts or accounts with inter-emirate couriers.
@@ -26,13 +32,13 @@ Min Al Dhafra cleanly separates the **Product Revenue Split** from **Buyer-Paid 
 
 | Share | Percentage | Amount (AED 150) | Recipient & Economic Breakdown |
 | --- | --- | --- | --- |
-| **Productive Family** | **80%** | **AED 120.00** | Direct to licensed Al Dhafra *Osar Muntija* household |
-| **Local Youth Runner** | **10%** | **AED 15.00** | **Batched daily pickup window:** 6–10 parcels/run = **AED 90–150/run**, making rural homestead collection economically viable |
-| **Platform Ops** | **10%** | **AED 15.00** | Explicitly itemized: **~AED 5.35** UAE PSP fee (~2.9% + AED 1) + **~AED 0.50** WhatsApp Cloud API utility templates = **~AED 9.15 net contribution margin/order** |
+| **Productive Family** | **80%** | **AED 120.00** | Direct to target licensed Al Dhafra *Osar Muntija* household |
+| **Local Youth Runner** | **10%** | **AED 15.00** | **Batched daily pickup window:** projected 6–10 parcels/run = **AED 90–150/run**, making rural homestead collection economically viable |
+| **Platform Ops** | **10%** | **AED 15.00** | Explicitly itemized: **~AED 5.35** UAE PSP fee (~2.9% + AED 1) + **~AED 0.50** WhatsApp Cloud API utility templates = **projected ~AED 9.15 net contribution margin/order** |
 
 ### 2. Inter-Emirate Courier Fee (Buyer-Paid Separately)
 
-- **AED 25–30 at checkout** (or **free above AED 300**) paid directly by the buyer for **Aramex / Emirates Post / Quiqup** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
+- **AED 25–30 at checkout** (or **free above AED 300**) paid directly by the buyer for **Aramex / Emirates Post / Quiqup (planned)** hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi, Dubai, Sharjah, and the Northern Emirates.
 - Courier shipping is strictly ring-fenced from the AED 15 platform share.
 
 ## Why Al Dhafra Families Need This
@@ -41,13 +47,13 @@ Min Al Dhafra cleanly separates the **Product Revenue Split** from **Buyer-Paid 
 | --- | --- |
 | **Amazon.ae / Noon / Talabat** | High commissions, English-only seller portals, and no rural homestead pickup from Liwa/Madinat Zayed |
 | **Instagram / WhatsApp DMs** | Buyers lost 3 weeks post-festival, manual IBAN chase, and ad-hoc courier chaos |
-| **Min Al Dhafra** | Zero-app Arabic `[جاهز / Ready]`, **80% direct family payout**, batched Local Youth Runners creating rural youth income, and complements **Khalifa Fund / Sougha** & **ADAFSA** compliance |
+| **Min Al Dhafra** | Zero-app Arabic `[جاهز / Ready]`, **80% direct family payout**, batched Local Youth Runners creating rural youth income, and could complement **Khalifa Fund / Sougha** & **ADAFSA** compliance |
 
 ## UAE Compliance & Scale Path
 
-- **Licensed Productive Families:** Vendor onboarding anchors to existing licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.
+- **Licensed Productive Families:** Vendor onboarding targets licensed Al Dhafra productive families registered through **Khalifa Fund** and **Abu Dhabi DED (Mobdea / Tajer Abu Dhabi)**.
 - **Food Safety:** All consumable heritage goods (Khalas dates, Sidr honey, Emirati ghee, bezzer spices) follow **ADAFSA** food-safety compliance, batch labeling, and youth-runner packaging QC photo verification.
-- **Payment Settlement:** Automated 80/10/10 split-settlement executes through **UAE-licensed PSP rails** (**Stripe Connect / Telr / Network International / Mamo**) so Min Al Dhafra never holds or custodies third-party funds.
+- **Payment Settlement:** Automated 80/10/10 split-settlement is planned to execute through **UAE-licensed PSP rails** (**Stripe Connect / Telr / Network International / Mamo**; no live payment rail is connected yet) so Min Al Dhafra never holds or custodies third-party funds.
 
 ## Architecture & Security
 

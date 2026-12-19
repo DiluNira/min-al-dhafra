@@ -65,7 +65,7 @@ export default function EarningsPage() {
             <AnimatedNumber value={runnerPayoutsAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            Batched daily runs (6–10 parcels = AED 90–150/run)
+            Batched daily runs (projected 6–10 parcels = AED 90–150/run)
           </p>
         </section>
 
@@ -77,7 +77,7 @@ export default function EarningsPage() {
             <AnimatedNumber value={platformPayoutAed} prefix="AED " />
           </p>
           <p className="mt-1.5 text-sm text-[var(--ink-secondary)]">
-            ~AED {simNet.toFixed(2)} net margin/order after PSP &amp; WhatsApp fees
+            Projected ~AED {simNet.toFixed(2)} net margin/order after planned PSP &amp; WhatsApp fees
           </p>
         </section>
       </div>
@@ -139,7 +139,7 @@ export default function EarningsPage() {
                     Al Dhafra Productive Family (80%)
                   </p>
                   <p className="text-xs text-[var(--ink-secondary)]">
-                    Settled directly to licensed <em>Osar Muntija</em> household
+                    Planned settlement directly to target licensed <em>Osar Muntija</em> household
                   </p>
                 </div>
                 <span className="shrink-0 font-mono text-sm font-bold text-[#8C2D19] dark:text-[#E0A444] tabular-nums">
@@ -153,7 +153,7 @@ export default function EarningsPage() {
                     Local Youth Runner (10%)
                   </p>
                   <p className="text-xs text-[var(--ink-secondary)]">
-                    Batched daily pickup window: 6–10 parcels/run ={' '}
+                    Batched daily pickup window: projected 6–10 parcels/run ={' '}
                     <strong className="text-[var(--ink-primary)]">
                       AED 90–150/run
                     </strong>
@@ -184,7 +184,7 @@ export default function EarningsPage() {
                     <span className="tabular-nums">-AED 0.50</span>
                   </div>
                   <div className="flex justify-between border-t border-[var(--border-hairline)] pt-1 font-semibold text-[#15803D] dark:text-[#4ADE80]">
-                    <span>Net Contribution Margin / Order</span>
+                    <span>Projected Net Contribution Margin / Order</span>
                     <span className="tabular-nums">~AED {simNet.toFixed(2)}</span>
                   </div>
                 </div>
@@ -212,7 +212,7 @@ export default function EarningsPage() {
               <p className="text-sm leading-relaxed text-[var(--ink-secondary)]">
                 Charged to the buyer at checkout for{' '}
                 <strong className="text-[var(--ink-primary)]">
-                  Aramex / Emirates Post / Quiqup
+                  Aramex / Emirates Post / Quiqup (planned)
                 </strong>{' '}
                 hub-to-door inter-emirate delivery from Al Dhafra to Abu Dhabi,
                 Dubai, Sharjah, and Northern Emirates.
@@ -270,7 +270,7 @@ export default function EarningsPage() {
               </p>
               <p className="text-xs leading-relaxed text-[var(--ink-primary)] sm:col-span-8 sm:text-sm">
                 Zero-app Arabic <span dir="rtl" lang="ar" className="font-arabic font-semibold">[جاهز / Ready]</span>,{' '}
-                <strong>80% family payout</strong>, batched Local Youth Runners creating rural youth income, and complements{' '}
+                <strong>80% family payout</strong>, batched Local Youth Runners creating rural youth income, and could complement{' '}
                 <strong>Khalifa Fund / Sougha</strong> &amp; <strong>ADAFSA</strong> compliance.
               </p>
             </div>
@@ -300,7 +300,7 @@ export default function EarningsPage() {
               <span>Licensed Productive Families</span>
             </div>
             <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Vendor onboarding anchors strictly to existing licensed Al Dhafra{' '}
+              Vendor onboarding targets licensed Al Dhafra{' '}
               <em>Osar Muntija</em> households registered via{' '}
               <strong className="text-[var(--ink-primary)]">
                 Khalifa Fund
@@ -339,8 +339,8 @@ export default function EarningsPage() {
               <span>UAE-Licensed PSP Split-Settlement</span>
             </div>
             <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
-              Automated 80/10/10 disbursement executes via regulated UAE payment
-              rails (
+              Automated 80/10/10 disbursement is planned to execute through regulated UAE payment
+              rails (no payment processor connected yet —
               <strong className="text-[var(--ink-primary)]">
                 Stripe Connect / Telr / Network International / Mamo
               </strong>

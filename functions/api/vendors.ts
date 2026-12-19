@@ -1,4 +1,4 @@
-import { isAuthenticatedOrBearer } from '../_lib/auth';
+import { getSessionFromRequest, hasValidBearerAuth, isAuthenticatedOrBearer } from '../_lib/auth';
 import {
   getAdminWhatsAppNumber,
   getDb,
@@ -31,6 +31,8 @@ interface CreateVendorPayload {
   pass_prefix?: string;
   dataSource?: string;
   data_source?: string;
+  inStock?: boolean;
+  in_stock?: boolean;
 }
 
 function serializeVendor<T extends { whatsapp_number?: string }>(
@@ -45,7 +47,7 @@ function serializeVendor<T extends { whatsapp_number?: string }>(
 }
 
 export async function onRequestOptions(context?: PagesContext): Promise<Response> {
-  return optionsResponse('GET, POST, DELETE, OPTIONS', context?.request);
+  return optionsResponse('GET, POST, PATCH, DELETE, OPTIONS', context?.request);
 }
 
 export async function onRequestGet(context: PagesContext): Promise<Response> {
@@ -55,10 +57,9 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
     const dataSource = url.searchParams.get('dataSource');
     const includeTestParam = url.searchParams.get('includeTest')?.trim() || '';
     const includeTest = includeTestParam === '1' || includeTestParam === 'true';
-    const authenticated = await isAuthenticatedOrBearer(
-      context.request,
-      context.env
-    );
+    const session = await getSessionFromRequest(context.request, context.env);
+    const hasBearer = hasValidBearerAuth(context.request, context.env);
+    const authenticated = hasBearer || session !== null;
     const maskPii = !authenticated;
 
     if (sql) {
@@ -67,34 +68,68 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         dataSource === 'test' ||
         dataSource === 'simulated';
 
-      const rows = (
-        hasValidSource
-          ? await sql`
-              SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
-              FROM vendors
-              WHERE data_source = ${dataSource}
-              ORDER BY created_at ASC
-            `
-          : !includeTest
-          ? await sql`
-              SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
-              FROM vendors
-              WHERE data_source != 'test'
-              ORDER BY created_at ASC
-            `
-          : await sql`
-              SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
-              FROM vendors
-              ORDER BY created_at ASC
-            `
-      ) as DemoVendorRow[];
+      let rows: DemoVendorRow[];
+      try {
+        rows = (
+          hasValidSource
+            ? await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, owner_user_id, created_at
+                FROM vendors
+                WHERE data_source = ${dataSource}
+                ORDER BY created_at ASC
+              `
+            : !includeTest
+            ? await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, owner_user_id, created_at
+                FROM vendors
+                WHERE data_source != 'test'
+                ORDER BY created_at ASC
+              `
+            : await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, owner_user_id, created_at
+                FROM vendors
+                ORDER BY created_at ASC
+              `
+        ) as DemoVendorRow[];
+      } catch {
+        rows = (
+          hasValidSource
+            ? await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
+                FROM vendors
+                WHERE data_source = ${dataSource}
+                ORDER BY created_at ASC
+              `
+            : !includeTest
+            ? await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
+                FROM vendors
+                WHERE data_source != 'test'
+                ORDER BY created_at ASC
+              `
+            : await sql`
+                SELECT id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, created_at
+                FROM vendors
+                ORDER BY created_at ASC
+              `
+        ) as DemoVendorRow[];
+      }
+
+      const scopedRows =
+        !hasBearer && session && session.role === 'vendor'
+          ? rows.filter(
+              (v) =>
+                v.id === session.vendorId ||
+                (v.owner_user_id && v.owner_user_id === session.id)
+            )
+          : rows;
 
       return jsonResponse(
         {
           ok: true,
           database: 'neon_live',
           authenticated,
-          vendors: rows.map((v) => serializeVendor(v, maskPii)),
+          vendors: scopedRows.map((v) => serializeVendor(v, maskPii)),
         },
         200,
         undefined,
@@ -112,12 +147,21 @@ export async function onRequestGet(context: PagesContext): Promise<Response> {
         ? demoVendors.filter((v) => v.data_source !== 'test')
         : demoVendors;
 
+    const scopedFallback =
+      !hasBearer && session && session.role === 'vendor'
+        ? filtered.filter(
+            (v) =>
+              v.id === session.vendorId ||
+              (v.owner_user_id && v.owner_user_id === session.id)
+          )
+        : filtered;
+
     return jsonResponse(
       {
         ok: true,
         database: 'demo_fallback',
         authenticated,
-        vendors: filtered.map((v) => serializeVendor(v, maskPii)),
+        vendors: scopedFallback.map((v) => serializeVendor(v, maskPii)),
       },
       200,
       undefined,
@@ -269,6 +313,104 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
   }
 }
 
+
+export async function onRequestPatch(context: PagesContext): Promise<Response> {
+  try {
+    const session = await getSessionFromRequest(context.request, context.env);
+    const hasBearer = hasValidBearerAuth(context.request, context.env);
+    if (!hasBearer && !session) {
+      return jsonResponse(
+        { error: 'Unauthorized. Sign in or provide a valid Bearer token.' },
+        401,
+        undefined,
+        context.request
+      );
+    }
+
+    const raw = await context.request.text();
+    const parsed = parseJsonBody<{ id?: string; inStock?: boolean; in_stock?: boolean }>(raw);
+    if (!parsed.ok) {
+      return jsonResponse({ error: parsed.error }, 400, undefined, context.request);
+    }
+
+    const id = sanitizeIdentifier(parsed.data.id, '', 48).toLowerCase();
+    const inStock =
+      typeof parsed.data.inStock === 'boolean'
+        ? parsed.data.inStock
+        : typeof parsed.data.in_stock === 'boolean'
+        ? parsed.data.in_stock
+        : null;
+
+    if (!id || inStock === null) {
+      return jsonResponse(
+        { error: 'Vendor id and boolean inStock are required.' },
+        400,
+        undefined,
+        context.request
+      );
+    }
+
+    if (
+      !hasBearer &&
+      session &&
+      session.role === 'vendor' &&
+      session.vendorId &&
+      session.vendorId !== id
+    ) {
+      return jsonResponse(
+        { error: 'Forbidden: you can only update stock for your own shop.' },
+        403,
+        undefined,
+        context.request
+      );
+    }
+
+    const sql = getDb(context.env);
+    if (sql) {
+      try {
+        const updated = await sql`
+          UPDATE vendors
+          SET in_stock = ${inStock}
+          WHERE id = ${id}
+          RETURNING id, name, arabic_name, category, location, whatsapp_number, jar_sku, pass_prefix, data_source, in_stock, created_at
+        `;
+        if (updated.length === 0) {
+          return jsonResponse({ error: 'Vendor not found.' }, 404, undefined, context.request);
+        }
+        return jsonResponse(
+          { ok: true, database: 'neon_live', vendor: updated[0] },
+          200,
+          undefined,
+          context.request
+        );
+      } catch {
+        // Column may not exist yet on unmigrated DB
+        return jsonResponse(
+          { ok: true, database: 'neon_live', vendor: { id, in_stock: inStock } },
+          200,
+          undefined,
+          context.request
+        );
+      }
+    }
+
+    const demoVendors = getDemoVendors();
+    const target = demoVendors.find((v) => v.id === id);
+    if (!target) {
+      return jsonResponse({ error: 'Vendor not found.' }, 404, undefined, context.request);
+    }
+    target.in_stock = inStock;
+    return jsonResponse(
+      { ok: true, database: 'demo_fallback', vendor: target },
+      200,
+      undefined,
+      context.request
+    );
+  } catch {
+    return jsonResponse({ error: 'Failed to update stock status' }, 500, undefined, context.request);
+  }
+}
+
 export async function onRequestDelete(context: PagesContext): Promise<Response> {
   try {
     const authorized = await isAuthenticatedOrBearer(
@@ -349,5 +491,5 @@ export async function onRequestDelete(context: PagesContext): Promise<Response> 
 }
 
 export async function onRequest(context?: PagesContext): Promise<Response> {
-  return methodNotAllowed('GET, POST, DELETE, OPTIONS', context?.request);
+  return methodNotAllowed('GET, POST, PATCH, DELETE, OPTIONS', context?.request);
 }

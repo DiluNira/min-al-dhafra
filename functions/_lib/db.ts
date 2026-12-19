@@ -292,6 +292,8 @@ export interface DemoVendorRow {
   jar_sku: string;
   pass_prefix: string;
   data_source: DataSourceTag;
+  in_stock?: boolean;
+  owner_user_id?: string | null;
   created_at: string;
 }
 

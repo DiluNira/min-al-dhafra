@@ -234,6 +234,58 @@ export default function LoginPage() {
             </button>
           </div>
 
+
+          {/* Quick Multi-Tenant Demo Account Switcher */}
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-3.5 space-y-2.5">
+            <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              Demo Accounts (1-Tap Fill · Multi-Tenant)
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                {
+                  label: 'Super Admin',
+                  sub: 'All companies',
+                  email: 'admin@minaldhafra.ae',
+                },
+                {
+                  label: 'Umm Saeed',
+                  sub: 'Liwa Kitchen',
+                  email: 'ummsaeed@minaldhafra.ae',
+                },
+                {
+                  label: 'Um Rashid',
+                  sub: 'Sadu Loom',
+                  email: 'umrashid@minaldhafra.ae',
+                },
+                {
+                  label: 'Desert Apiary',
+                  sub: 'Sidr Honey',
+                  email: 'apiary@minaldhafra.ae',
+                },
+              ].map((acct) => (
+                <button
+                  key={acct.email}
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setCredentialMode('email');
+                    setEmail(acct.email);
+                    setPassword('Dhafra2026!');
+                    setErrorMsg(null);
+                  }}
+                  className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-left transition-colors hover:border-[#C88A2E]"
+                >
+                  <span className="block text-xs font-semibold text-[var(--ink-primary)]">
+                    {acct.label}
+                  </span>
+                  <span className="block text-[10px] text-[var(--ink-muted)]">
+                    {acct.sub}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <form onSubmit={handleSubmit} className="space-y-4">
             {authMode === 'register' && (
               <div>
